@@ -77,7 +77,13 @@ export function createCallingSync(options: {
       settingsTimer = setInterval(() => {
         // Focus re-checks at once, so hidden tabs and accounts with calling
         // off need very little polling.
-        if (typeof document !== 'undefined' && document.hidden) return;
+        // Until one answer arrives, keep asking: no ringing without it.
+        if (
+          typeof document !== 'undefined' &&
+          document.hidden &&
+          enabled !== null
+        )
+          return;
         if (enabled === false && Date.now() - checkedAt < 5 * 60_000) return;
         void refreshSettings();
       }, 30_000);

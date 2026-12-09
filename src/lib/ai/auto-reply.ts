@@ -410,6 +410,8 @@ async function newerCustomerMessageArrived(
   conversationId: string,
   triggerMessageId: string | undefined
 ): Promise<boolean> {
+  // A photo still being analysed is a newer message we cannot see yet.
+  await inboundMediaSettled(conversationId);
   const { data: latestCustomerMessage } = await db
     .from('messages')
     .select('message_id')
@@ -630,7 +632,6 @@ export async function dispatchInboundToAiReply(
     const debounceActive = !!triggerMessageId && debounceMs > 0;
     if (debounceActive) {
       await sleep(debounceMs);
-      await inboundMediaSettled(conversationId);
       if (
         await newerCustomerMessageArrived(db, conversationId, triggerMessageId)
       ) {

@@ -485,6 +485,20 @@ describe('dispatchInboundToAiReply — reply debounce', () => {
     expect(h.engineSendText).toHaveBeenCalled();
   });
 
+  it('drops its reply for a photo that was still processing while it was written', async () => {
+    h.state.latestCustomerMessage = { message_id: 'wamid.999' };
+    h.generateReply.mockImplementation(async () => {
+      const stored = trackInboundMedia(ARGS.conversationId);
+      setTimeout(() => {
+        h.state.latestCustomerMessage = { message_id: 'wamid.PHOTO' };
+        stored();
+      }, 20);
+      return { text: 'About the price...', handoff: false };
+    });
+    await dispatchInboundToAiReply({ ...ARGS, triggerMessageId: 'wamid.999' });
+    expect(h.engineSendText).not.toHaveBeenCalled();
+  });
+
   it('replies immediately without waiting when the debounce window is configured to 0', async () => {
     process.env.AI_REPLY_DEBOUNCE_MS = '0';
     // Even a "someone else replied" DB state must not matter when

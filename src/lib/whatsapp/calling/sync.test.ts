@@ -6,10 +6,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fixture(enabled = true) {
+function fixture(enabled = true, offlineAtStart = false) {
   vi.useFakeTimers();
   let active = false;
   const loadSettings = vi.fn(async () => enabled);
+  if (offlineAtStart) loadSettings.mockRejectedValueOnce(new Error('offline'));
   const loadCalls = vi.fn(async () => {});
   const sync = createCallingSync({
     loadSettings,
@@ -67,6 +68,19 @@ describe('calling reconciliation', () => {
     f.loadSettings.mockResolvedValue(true);
     await vi.advanceTimersByTimeAsync(270_000);
     expect(f.loadCalls).toHaveBeenCalled();
+    f.sync.stop();
+  });
+
+  it('keeps retrying in a hidden tab until the setting is known', async () => {
+    vi.stubGlobal('document', { hidden: true });
+    const f = fixture(true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    f.loadSettings.mockClear();
+    f.loadSettings.mockRejectedValueOnce(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.loadSettings).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.loadSettings).toHaveBeenCalledTimes(2);
     f.sync.stop();
   });
 
