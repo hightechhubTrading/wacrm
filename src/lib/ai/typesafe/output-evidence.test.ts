@@ -108,6 +108,9 @@ it.each([false, true])(
     expect(relevance[0].evidence).not.toHaveProperty('knowledge');
     expect(relevance[0].evidence.products[0]).not.toHaveProperty('catalog');
     expect(relevance[1]).not.toHaveProperty('grounded');
+    // The comparison score must see the same dialogue as the one that decides.
+    if (!behaviorV2Enabled)
+      expect(relevance[1]).toHaveProperty('responsive_clear_failure');
     expect(h.ask.mock.calls[0][1]).toHaveProperty('grounded');
     expect(result.answers.responsive).toEqual({ probability: 0.97 });
     expect(Object.keys(result.answers).sort()).toEqual(

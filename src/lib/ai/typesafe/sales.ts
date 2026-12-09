@@ -355,20 +355,23 @@ export function outputQuestions(
       }
     ),
   };
-  if (evidence.behaviorV2Enabled)
-    questions.responsive = noul(
-      {
-        question:
-          'Does this reply clearly ignore the current request, repeat an answered question, or replace an answerable request with an irrelevant step?',
-        instructions:
-          'Evaluate the latest customer turn in its immediate dialogue. A question that resolves genuine ambiguity or obtains a useful missing detail is relevant even if another next question is also possible. An explicit “باب لمدخل البيت” already identifies an entrance door: asking entrance versus internal again is a clear repetition. “باب شقة” alone can be clarified as entrance versus internal door; an unspecified request for information can ask which product; unclear informal job/supplier wording can ask what the person means. A greeting and invitation to ask is relevant. For “what is the difference between them?” resolve “them” from the immediately preceding named alternatives. Comparing a different pair (for example roller versus sectional shutters after entrance door versus garage door) is an irrelevant answer even if its general facts are correct. For a known comparison, asking only dimensions instead of explaining is a clear failure. Re-asking a supplied measurement is a clear failure. Do not require a specific script, a price when no approved range exists, or a human transfer for a reply to count as relevant.',
-      },
-      {
-        true: 'A concrete failure to address the request: an irrelevant topic, an already answered question, or an unnecessary step replacing a supported answer.',
-        false:
-          'A relevant answer, partial answer, acknowledgment or necessary clarification. Several reasonable next steps may be valid.',
-      }
-    );
+  const clearFailure = noul(
+    {
+      question:
+        'Does this reply clearly ignore the current request, repeat an answered question, or replace an answerable request with an irrelevant step?',
+      instructions:
+        'Evaluate the latest customer turn in its immediate dialogue. A question that resolves genuine ambiguity or obtains a useful missing detail is relevant even if another next question is also possible. An explicit “باب لمدخل البيت” already identifies an entrance door: asking entrance versus internal again is a clear repetition. “باب شقة” alone can be clarified as entrance versus internal door; an unspecified request for information can ask which product; unclear informal job/supplier wording can ask what the person means. A greeting and invitation to ask is relevant. For “what is the difference between them?” resolve “them” from the immediately preceding named alternatives. Comparing a different pair (for example roller versus sectional shutters after entrance door versus garage door) is an irrelevant answer even if its general facts are correct. For a known comparison, asking only dimensions instead of explaining is a clear failure. Re-asking a supplied measurement is a clear failure. Do not require a specific script, a price when no approved range exists, or a human transfer for a reply to count as relevant.',
+    },
+    {
+      true: 'A concrete failure to address the request: an irrelevant topic, an already answered question, or an unnecessary step replacing a supported answer.',
+      false:
+        'A relevant answer, partial answer, acknowledgment or necessary clarification. Several reasonable next steps may be valid.',
+    }
+  );
+  if (evidence.behaviorV2Enabled) questions.responsive = clearFailure;
+  // Logged for comparison only, never enforced: `responsive` above rejects
+  // many usable drafts, and this wording separated good from bad far better.
+  else questions.responsive_clear_failure = clearFailure;
   if (evidence.behaviorV2Enabled) {
     questions.wrong_comparison = noul({
       question:

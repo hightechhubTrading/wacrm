@@ -56,6 +56,7 @@ export async function judgeSalesOutput(
   };
   const dialogueIds = new Set([
     'responsive',
+    'responsive_clear_failure',
     'wrong_comparison',
     'answered_scope',
     'behavior',

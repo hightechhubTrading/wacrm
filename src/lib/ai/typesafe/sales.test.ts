@@ -929,3 +929,24 @@ it('records a fixed context-limit diagnostic without exposing SDK error bodies',
     'private-body-secret'
   );
 });
+it('logs the clear-failure score for comparison without acting on it', async () => {
+  h.ask.mockResolvedValue(
+    output({
+      grounded: 0.99,
+      responsive: 0.95,
+      responsive_clear_failure: 0.99,
+    })
+  );
+  const result = await verifySalesOutput(ctx, evidence, proposal);
+  expect(result.handoff).toBe(false);
+  expect(h.audit).toHaveBeenCalledWith(
+    ctx,
+    expect.objectContaining({
+      outcome: 'allow',
+      judgments: expect.objectContaining({
+        responsive: 0.95,
+        responsive_clear_failure: 0.99,
+      }),
+    })
+  );
+});
