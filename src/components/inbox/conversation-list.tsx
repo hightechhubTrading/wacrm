@@ -1,10 +1,11 @@
 'use client';
+import { useAuth } from '@/hooks/use-auth';
+import { loadMembers, loadTags } from '@/lib/account/shared-lists';
 import { WORK_STATUS_VIEWS } from '@/lib/inbox/work-status';
 import { ConversationDraftBadge } from './conversation-draft-badge';
 
 import { DirectionProvider } from '@base-ui/react/direction-provider';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { useInboxList } from '@/hooks/use-inbox-list';
 import { useInboxQuery } from '@/hooks/use-inbox-query';
 import { SavedViews } from './saved-views';
@@ -94,6 +95,7 @@ export function ConversationList({
   const locale = useLocale();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const canReadSales = useCan('send-messages');
+  const { accountId } = useAuth();
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(
     () => [
       ...(canReadSales
@@ -183,39 +185,35 @@ export function ConversationList({
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
   useEffect(() => {
-    const supabase = createClient();
+    if (!accountId) return;
     let cancelled = false;
-    (async () => {
-      const { data } = await supabase.from('tags').select('*').order('name');
-      if (!cancelled && data) setTags(data as Tag[]);
-    })();
+    loadTags(accountId).then(
+      (data) => {
+        if (!cancelled) setTags(data);
+      },
+      (error) => console.error('Failed to fetch tags:', error)
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountId]);
 
   // Member names for the "assigned agent" filter picker — RLS already
   // scopes this to the caller's own account (mirrors message-thread.tsx's
   // assignee-dropdown fetch).
   useEffect(() => {
-    const supabase = createClient();
+    if (!accountId) return;
     let cancelled = false;
-    (async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('full_name');
-      if (cancelled) return;
-      if (error) {
-        console.error('Failed to fetch profiles:', error);
-        return;
-      }
-      setProfiles((data as Profile[]) ?? []);
-    })();
+    loadMembers(accountId).then(
+      (data) => {
+        if (!cancelled) setProfiles(data);
+      },
+      (error) => console.error('Failed to fetch profiles:', error)
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountId]);
 
   const companies = remote.companies;
 

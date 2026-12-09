@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetSharedLists } from '@/lib/account/shared-lists';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Plus, Tag as TagIcon, X } from 'lucide-react';
@@ -109,6 +110,7 @@ export function TagManager() {
 
       if (error) throw error;
 
+      forgetSharedLists();
       toast.success(t('tagCreated'));
       setNewTagName('');
       setSelectedColor(PRESET_COLORS[3].value);
@@ -138,6 +140,7 @@ export function TagManager() {
 
       if (error) throw error;
 
+      forgetSharedLists();
       toast.success(t('tagDeleted'));
       setTags((prev) => prev.filter((t) => t.id !== tagToDelete.id));
       setDeleteDialogOpen(false);

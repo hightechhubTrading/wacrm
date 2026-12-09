@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetSharedLists } from '@/lib/account/shared-lists';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
@@ -151,6 +152,7 @@ export function ProfileForm() {
           phone: trimmedPhone || null,
         })
         .eq('user_id', user.id);
+      forgetSharedLists();
       if (updateError) {
         throw new Error(t('saveFailed', { message: updateError.message }));
       }

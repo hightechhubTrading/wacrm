@@ -1,5 +1,6 @@
 'use client';
 
+import { visibleInterval } from '@/lib/visible-interval';
 import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
@@ -98,11 +99,11 @@ export function AppointmentFields({
     };
     window.addEventListener('focus', refresh);
     window.addEventListener('group-work-updated', refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    const stopPolling = visibleInterval(refresh, 30_000);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('group-work-updated', refresh);
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, []);
   const loaded = calendar?.key === key && !calendar.failed;

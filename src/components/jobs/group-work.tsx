@@ -1,4 +1,5 @@
 'use client';
+import { visibleInterval } from '@/lib/visible-interval';
 import { BusinessTimeNote } from '@/components/workspace/business-time-note';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-time';
 import { AppointmentFields } from './appointment-fields';
@@ -745,10 +746,10 @@ export function WaitingWorkQueue() {
     void load();
     const refresh = () => void load();
     window.addEventListener('group-work-updated', refresh);
-    const timer = setInterval(refresh, 60000);
+    const stopPolling = visibleInterval(refresh, 60000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      stopPolling();
       window.removeEventListener('group-work-updated', refresh);
     };
   }, [canEdit]);

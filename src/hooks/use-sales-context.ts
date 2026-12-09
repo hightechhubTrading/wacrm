@@ -93,7 +93,7 @@ export function useSalesContext(signature: string) {
       if (document.visibilityState === 'visible') refresh();
     };
     schedule(false);
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(resume, 30000);
     window.addEventListener('group-work-updated', refresh);
     window.addEventListener('sales-followups-updated', refresh);
     document.addEventListener('visibilitychange', resume);

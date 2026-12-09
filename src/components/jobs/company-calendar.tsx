@@ -1,5 +1,6 @@
 'use client';
 
+import { visibleInterval } from '@/lib/visible-interval';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -109,11 +110,11 @@ export function CompanyCalendar() {
   useEffect(() => {
     window.addEventListener('group-work-updated', refresh);
     window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    const stopPolling = visibleInterval(refresh, 30_000);
     return () => {
       window.removeEventListener('group-work-updated', refresh);
       window.removeEventListener('focus', refresh);
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, [refresh]);
   function schedule(work: Pending) {

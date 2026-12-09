@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetSharedLists, loadTags } from '@/lib/account/shared-lists';
 import { DirectionProvider } from '@base-ui/react/direction-provider';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -894,14 +895,9 @@ function TagPicker({
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const supabase = createClient();
-      const { data } = await supabase
-        .from('tags')
-        .select('*')
-        .eq('account_id', accountId)
-        .order('name');
+      const data = await loadTags(accountId).catch(() => []);
       if (!cancelled) {
-        setAccountTags((data as Tag[] | null) ?? []);
+        setAccountTags(data);
         setLoading(false);
       }
     })();
@@ -945,6 +941,7 @@ function TagPicker({
       .select()
       .single();
     setCreating(false);
+    forgetSharedLists();
     if (error || !data) {
       toast.error(t('toastTagCreateFailed'));
       return;

@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetSharedLists } from '@/lib/account/shared-lists';
 import { useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -260,6 +261,7 @@ export function ImportModal({
           tagNames: allTagNames,
           canCreateTags: canEditSettings,
         }));
+        forgetSharedLists();
       }
 
       const tagAssignments: ContactTagAssignment[] = [];

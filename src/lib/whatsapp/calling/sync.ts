@@ -7,6 +7,7 @@ export function createCallingSync(options: {
   let disposed = false;
   let healthy = false;
   let enabled: boolean | null = null;
+  let checkedAt = 0;
   let timer: ReturnType<typeof setTimeout>;
   let settingsTimer: ReturnType<typeof setInterval>;
   let running: Promise<void> | undefined;
@@ -51,6 +52,7 @@ export function createCallingSync(options: {
   const refreshSettings = (): Promise<void> => {
     if (disposed) return Promise.resolve();
     if (settingsRunning) return settingsRunning;
+    checkedAt = Date.now();
     settingsRunning = (async () => {
       try {
         const next = await options.loadSettings();
@@ -72,7 +74,13 @@ export function createCallingSync(options: {
       void refreshSettings();
       // Initial reconciliation also discovers an active call after a reload.
       void refresh();
-      settingsTimer = setInterval(() => void refreshSettings(), 30_000);
+      settingsTimer = setInterval(() => {
+        // Focus re-checks at once, so hidden tabs and accounts with calling
+        // off need very little polling.
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (enabled === false && Date.now() - checkedAt < 5 * 60_000) return;
+        void refreshSettings();
+      }, 30_000);
     },
     refresh,
     refreshSettings,

@@ -1,4 +1,5 @@
 'use client';
+import { visibleInterval } from '@/lib/visible-interval';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
@@ -36,8 +37,7 @@ export function NotificationHealth() {
   useEffect(() => {
     if (!admin) return;
     void load();
-    const timer = setInterval(() => void load(), 30000);
-    return () => clearInterval(timer);
+    return visibleInterval(() => void load(), 30000);
   }, [admin, load]);
   if (!admin) return null;
   const save = async () => {

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCallingSync } from './sync';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 function fixture(enabled = true) {
   vi.useFakeTimers();
@@ -62,8 +65,22 @@ describe('calling reconciliation', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(f.loadCalls).not.toHaveBeenCalled();
     f.loadSettings.mockResolvedValue(true);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(270_000);
     expect(f.loadCalls).toHaveBeenCalled();
+    f.sync.stop();
+  });
+
+  it('checks settings every 5 minutes when off, and not at all when hidden', async () => {
+    const doc = { hidden: false };
+    vi.stubGlobal('document', doc);
+    const f = fixture(false);
+    await vi.advanceTimersByTimeAsync(0);
+    f.loadSettings.mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(f.loadSettings).toHaveBeenCalledTimes(2);
+    doc.hidden = true;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(f.loadSettings).toHaveBeenCalledTimes(2);
     f.sync.stop();
   });
 

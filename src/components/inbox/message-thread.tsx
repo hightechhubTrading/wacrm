@@ -1,4 +1,5 @@
 'use client';
+import { loadMembers } from '@/lib/account/shared-lists';
 import Link from 'next/link';
 import { useInboxLayout } from '@/hooks/use-inbox-layout';
 import type { ConversationWorkStatus } from '@/lib/inbox/work-status';
@@ -296,7 +297,7 @@ export function MessageThread({
   const tTimer = useTranslations('Inbox.sessionTimer');
   const tQuote = useTranslations('Inbox.replyQuote');
 
-  const { user, canSendMessages } = useAuth();
+  const { user, accountId, canSendMessages } = useAuth();
   const { getPresence, getRow, now } = usePresence(!!conversation);
   const [loading, setLoading] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
@@ -372,26 +373,18 @@ export function MessageThread({
   // row-level, so `*` would ship every column of every teammate's row to
   // this browser. Add columns here as the UI needs them.
   useEffect(() => {
+    if (!accountId) return;
     let cancelled = false;
-    const supabase = createClient();
-    supabase
-      .from('profiles')
-      .select(
-        'id, user_id, full_name, email, avatar_url, role, account_id, account_role, created_at'
-      )
-      .order('full_name')
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error('Failed to fetch profiles:', error);
-          return;
-        }
-        setProfiles((data as Profile[]) ?? []);
-      });
+    loadMembers(accountId).then(
+      (data) => {
+        if (!cancelled) setProfiles(data);
+      },
+      (error) => console.error('Failed to fetch profiles:', error)
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountId]);
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {

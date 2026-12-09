@@ -1,4 +1,5 @@
 'use client';
+import { visibleInterval } from '@/lib/visible-interval';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowUpRight, Tag, Check } from 'lucide-react';
@@ -68,10 +69,10 @@ export function SalesAssistanceBrief({
         }
       )
       .subscribe();
-    const timer = setInterval(() => void read(), 30000);
+    const stopPolling = visibleInterval(() => void read(), 30000);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stopPolling();
       void db.removeChannel(channel);
     };
   }, [conversationId, refreshToken]);
