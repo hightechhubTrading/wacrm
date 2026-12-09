@@ -7,6 +7,7 @@ import {
   fetchRecentMessagePage,
   type RecentMessagePage,
 } from '@/lib/inbox/thread-previews';
+import { DeferredContactPanel } from '@/components/inbox/deferred-contact-panel';
 import {
   mergeMessageHistory,
   MESSAGE_PAGE_SIZE,
@@ -18,6 +19,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useSyncExternalStore,
 } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -38,6 +40,27 @@ import { MessageThread } from '@/components/inbox/message-thread';
 import { WifiOff } from 'lucide-react';
 import { ConnectionNotice } from '@/components/inbox/connection-notice';
 import { cn } from '@/lib/utils';
+
+// Remembers the agent's show/hide choice for the desktop contact panel
+// across reloads and sessions (device-scoped, like the theme prefs).
+const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
+let contactPanelFallback = true;
+function contactPanelSnapshot() {
+  try {
+    const value = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
+    return value === null ? contactPanelFallback : value === 'true';
+  } catch {
+    return contactPanelFallback;
+  }
+}
+function subscribeContactPanel(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('crm-contact-panel', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('crm-contact-panel', callback);
+  };
+}
 
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
@@ -181,6 +204,22 @@ function InboxPageInner() {
    * a first one just for this.
    */
   const [dealsRefreshToken, setDealsRefreshToken] = useState(0);
+
+  const contactPanelOpen = useSyncExternalStore(
+    subscribeContactPanel,
+    contactPanelSnapshot,
+    () => true
+  );
+  const handleToggleContactPanel = useCallback(() => {
+    const next = !contactPanelSnapshot();
+    contactPanelFallback = next;
+    try {
+      localStorage.setItem(CONTACT_PANEL_STORAGE_KEY, String(next));
+    } catch {
+      /* Keep this tab's preference when storage is unavailable. */
+    }
+    window.dispatchEvent(new Event('crm-contact-panel'));
+  }, []);
 
   // Fire the deep-link auto-select exactly once per URL — subsequent
   // list refreshes (realtime, manual refetch) must not snap the user
@@ -486,7 +525,6 @@ function InboxPageInner() {
       const url = new URL(window.location.href);
       url.searchParams.set('c', conv.id);
       url.searchParams.delete('followup');
-      url.searchParams.delete('reply');
       url.searchParams.delete('m');
       window.history.replaceState(
         null,
@@ -516,8 +554,6 @@ function InboxPageInner() {
       const url = new URL(window.location.href);
       url.searchParams.set('c', conversationId);
       url.searchParams.set('m', messageId);
-      url.searchParams.delete('followup');
-      url.searchParams.delete('reply');
       window.history.replaceState(
         window.history.state,
         '',
@@ -542,7 +578,6 @@ function InboxPageInner() {
     url.searchParams.delete('c');
     url.searchParams.delete('m');
     url.searchParams.delete('followup');
-    url.searchParams.delete('reply');
     window.history.replaceState(
       null,
       '',
@@ -741,9 +776,26 @@ function InboxPageInner() {
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
-            detailsRefreshToken={dealsRefreshToken}
+            contactPanelOpen={contactPanelOpen}
+            onToggleContactPanel={handleToggleContactPanel}
           />
         </div>
+
+        {/* Right panel: Contact sidebar — desktop only, and only when the
+            agent hasn't collapsed it via the thread-header toggle (#258).
+            On mobile it's always hidden (the `lg:block` below), so the
+            toggle — which is itself desktop-only — never affects it. */}
+        {contactPanelOpen && activeConversation && activeContact && (
+          <DeferredContactPanel
+            onPhotoChange={handleContactPhotoChange}
+            key={activeContact.id}
+            ready={readyConversationId === activeConversation.id}
+            contact={activeContact}
+            conversation={activeConversation}
+            sharedMessages={messages}
+            refreshToken={dealsRefreshToken}
+          />
+        )}
       </div>
     </div>
   );
