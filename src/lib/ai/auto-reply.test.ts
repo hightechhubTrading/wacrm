@@ -193,6 +193,7 @@ vi.mock('./admin-client', () => ({
 }));
 
 import { dispatchInboundToAiReply } from './auto-reply';
+import { trackInboundMedia } from './inbound-media';
 afterEach(() => vi.unstubAllEnvs());
 
 const ARGS = {
@@ -468,6 +469,20 @@ describe('dispatchInboundToAiReply — reply debounce', () => {
     expect(h.generateReply).toHaveBeenCalled();
     expect(h.engineSendText).not.toHaveBeenCalled();
     expect(h.state.rpcCalls).toEqual([]);
+  });
+
+  it('does not write a reply while a photo in the same chat is still processing', async () => {
+    h.state.latestCustomerMessage = { message_id: 'wamid.999' };
+    const stored = trackInboundMedia(ARGS.conversationId);
+    const reply = dispatchInboundToAiReply({
+      ...ARGS,
+      triggerMessageId: 'wamid.999',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(h.buildConversationContext).not.toHaveBeenCalled();
+    stored();
+    await reply;
+    expect(h.engineSendText).toHaveBeenCalled();
   });
 
   it('replies immediately without waiting when the debounce window is configured to 0', async () => {

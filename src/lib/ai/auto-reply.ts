@@ -58,6 +58,7 @@ import {
 } from './business-hours';
 import { notifyUrgentLead } from './lead-priority';
 import { assessSalesInput, verifySalesOutput } from './typesafe/sales';
+import { inboundMediaSettled } from './inbound-media';
 import { jevMode } from './typesafe/client';
 import { emotionalHandoffMessage } from './typesafe/emotion';
 
@@ -629,6 +630,7 @@ export async function dispatchInboundToAiReply(
     const debounceActive = !!triggerMessageId && debounceMs > 0;
     if (debounceActive) {
       await sleep(debounceMs);
+      await inboundMediaSettled(conversationId);
       if (
         await newerCustomerMessageArrived(db, conversationId, triggerMessageId)
       ) {

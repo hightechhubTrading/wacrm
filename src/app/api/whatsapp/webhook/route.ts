@@ -18,6 +18,7 @@ import {
 } from '@/lib/whatsapp/opt-out';
 import { loadAiConfig } from '@/lib/ai/config';
 import { transcribeAudio } from '@/lib/ai/transcribe';
+import { trackInboundMedia } from '@/lib/ai/inbound-media';
 import {
   findOrCreateContact,
   findOrCreateConversation,
@@ -738,6 +739,11 @@ async function processMessage(
     return;
   }
 
+  // Hold back replies in this chat until this attachment is saved.
+  const mediaStored = ['image', 'audio', 'document'].includes(message.type)
+    ? trackInboundMedia(conversation.id)
+    : undefined;
+
   // Parse message content based on type
   const { contentText, mediaUrl, mediaType, interactiveReplyId } =
     await parseMessageContent(message, accessToken);
@@ -996,6 +1002,8 @@ async function processMessage(
       // null otherwise.
       image_description: imageDescription,
     });
+
+  mediaStored?.();
 
   if (msgError) {
     console.error('Error inserting message:', msgError);
