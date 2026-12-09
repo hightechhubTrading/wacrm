@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/supabase/client';
 import type { Conversation } from '@/types';
 import { SALES_VIEWS, type SalesView } from '@/lib/inbox/sales-context';
+import { mergeInboxPages, SALES_COUNTS_TTL_MS } from '@/lib/inbox/list-pages';
 
 type Cursor = { k1: number; k2: number; kt: number; id: string };
 type Page = {
@@ -42,7 +43,9 @@ export function useInboxList(
     key: '',
     revision: '',
     pages: [] as Page[],
+    stale: [] as Page[],
     sales: null as Record<string, number> | null,
+    salesAt: 0,
   });
   const [state, setState] = useState({
     key: '',
@@ -51,6 +54,7 @@ export function useInboxList(
     counts: {} as Record<string, number>,
     companies: [] as string[],
     hasMore: false,
+    total: 0,
     salesLoading: false,
     salesError: false,
   });
@@ -69,14 +73,26 @@ export function useInboxList(
         ? 250
         : 0;
 
+    // A refresh of the same query re-reads page 1 only; later pages are kept
+    // (keyset cursors stay valid) and sales counts are reused while recent.
+    const refreshing = prior.key === key && prior.revision !== revision;
+    const keepSales =
+      refreshing && Date.now() - prior.salesAt < SALES_COUNTS_TTL_MS;
     const current =
-      cache.current.key === key && cache.current.revision === revision
-        ? cache.current
+      prior.key === key && prior.revision === revision
+        ? prior
         : {
             key,
             revision,
             pages: [] as Page[],
-            sales: null as Record<string, number> | null,
+            // An interrupted refresh has no pages yet; carry its stale set on.
+            stale: refreshing
+              ? prior.pages.length
+                ? prior.pages.slice(1)
+                : prior.stale
+              : [],
+            sales: keepSales ? prior.sales : null,
+            salesAt: keepSales ? prior.salesAt : 0,
           };
     cache.current = current;
     const timer = setTimeout(async () => {
@@ -114,17 +130,21 @@ export function useInboxList(
           if (error) throw error;
           if (controller.signal.aborted) return;
           current.pages.push(data as Page);
+          if (current.pages.length === 1 && current.stale.length) {
+            // If the list now fits on one page, the older pages are gone.
+            if (current.pages[0].nextCursor)
+              current.pages.push(...current.stale);
+            current.stale = [];
+          }
         }
         if (controller.signal.aborted) return;
         const first = current.pages[0],
           last = current.pages.at(-1);
-        const rows = new Map(
-          current.pages
-            .flatMap((page) => page.items)
-            .map((row) => [row.id, row])
-        );
-        if (needsSales) current.sales = first?.counts ?? {};
-        callback.current([...rows.values()]);
+        if (needsSales) {
+          current.sales = first?.counts ?? {};
+          current.salesAt = Date.now();
+        }
+        callback.current(mergeInboxPages(current.pages));
         recordReliability('queue.ready', performance.now() - started);
         setState({
           key,
@@ -133,6 +153,7 @@ export function useInboxList(
           counts: { ...(first?.counts ?? {}), ...(current.sales ?? {}) },
           companies: first?.companies ?? [],
           hasMore: !!last?.nextCursor,
+          total: first?.total ?? 0,
           salesLoading: canSales && !current.sales,
           salesError: false,
         });
@@ -152,6 +173,7 @@ export function useInboxList(
             if (error) throw error;
             if (controller.signal.aborted) return;
             current.sales = (data as Page).counts;
+            current.salesAt = Date.now();
             setState((previous) =>
               previous.key === key
                 ? {
@@ -211,6 +233,7 @@ export function useInboxList(
     counts: state.key === key ? state.counts : {},
     companies: state.key === key ? state.companies : [],
     hasMore: state.key === key && state.hasMore,
+    total: state.key === key ? state.total : 0,
     loadMore: () => setRequested({ key, pages: pages + 1 }),
   };
 }

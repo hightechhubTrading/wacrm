@@ -16,6 +16,8 @@ interface UseRealtimeOptions {
   onMessageEvent?: (event: RealtimeEvent<Message>) => void;
   onConversationEvent?: (event: RealtimeEvent<Conversation>) => void;
   onReconnect?: () => void;
+  /** e.g. `account_id=eq.<id>`: Realtime then RLS-checks only matching rows. */
+  conversationFilter?: string;
   enabled?: boolean;
 }
 
@@ -24,6 +26,7 @@ export function useRealtime({
   onMessageEvent,
   onConversationEvent,
   onReconnect,
+  conversationFilter,
   enabled = true,
 }: UseRealtimeOptions) {
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -72,7 +75,12 @@ export function useRealtime({
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'conversations' },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'conversations',
+          ...(conversationFilter ? { filter: conversationFilter } : {}),
+        },
         (payload) => {
           onConversationRef.current?.({
             eventType:
@@ -102,7 +110,7 @@ export function useRealtime({
       channelRef.current = null;
       setIsConnected(false);
     };
-  }, [channelName, enabled, attempt]);
+  }, [channelName, conversationFilter, enabled, attempt]);
 
   const unsubscribe = useCallback(() => {
     if (channelRef.current) {

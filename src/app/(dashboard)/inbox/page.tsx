@@ -7,7 +7,6 @@ import {
   fetchRecentMessagePage,
   type RecentMessagePage,
 } from '@/lib/inbox/thread-previews';
-import { DeferredContactPanel } from '@/components/inbox/deferred-contact-panel';
 import {
   mergeMessageHistory,
   MESSAGE_PAGE_SIZE,
@@ -19,7 +18,6 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useSyncExternalStore,
 } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -41,27 +39,6 @@ import { WifiOff } from 'lucide-react';
 import { ConnectionNotice } from '@/components/inbox/connection-notice';
 import { cn } from '@/lib/utils';
 
-// Remembers the agent's show/hide choice for the desktop contact panel
-// across reloads and sessions (device-scoped, like the theme prefs).
-const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
-let contactPanelFallback = true;
-function contactPanelSnapshot() {
-  try {
-    const value = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
-    return value === null ? contactPanelFallback : value === 'true';
-  } catch {
-    return contactPanelFallback;
-  }
-}
-function subscribeContactPanel(callback: () => void) {
-  window.addEventListener('storage', callback);
-  window.addEventListener('crm-contact-panel', callback);
-  return () => {
-    window.removeEventListener('storage', callback);
-    window.removeEventListener('crm-contact-panel', callback);
-  };
-}
-
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
 // wrapper supplies it; the inner component holds all the inbox state.
@@ -76,6 +53,7 @@ export default function InboxPage() {
 
 function InboxPageInner() {
   const t = useTranslations('Inbox.page');
+  const { accountId } = useAuth();
   const livePage = useRef(true),
     searchOpenSequence = useRef(0);
   useEffect(() => {
@@ -175,6 +153,23 @@ function InboxPageInner() {
    */
   const [resyncToken, setResyncToken] = useState(0);
   const [listRefreshToken, setListRefreshToken] = useState(0);
+  // Known rows are patched in place from realtime payloads; the server list
+  // (order, view membership, counts) is reconciled at most once per window
+  // instead of once per message/status event.
+  const listRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleListRefresh = useCallback(() => {
+    if (listRefreshTimer.current) return;
+    listRefreshTimer.current = setTimeout(() => {
+      listRefreshTimer.current = null;
+      setListRefreshToken((value) => value + 1);
+    }, 3_000);
+  }, []);
+  useEffect(
+    () => () => {
+      if (listRefreshTimer.current) clearTimeout(listRefreshTimer.current);
+    },
+    []
+  );
 
   /**
    * Bumped whenever a new message lands on the active conversation —
@@ -186,22 +181,6 @@ function InboxPageInner() {
    * a first one just for this.
    */
   const [dealsRefreshToken, setDealsRefreshToken] = useState(0);
-
-  const contactPanelOpen = useSyncExternalStore(
-    subscribeContactPanel,
-    contactPanelSnapshot,
-    () => true
-  );
-  const handleToggleContactPanel = useCallback(() => {
-    const next = !contactPanelSnapshot();
-    contactPanelFallback = next;
-    try {
-      localStorage.setItem(CONTACT_PANEL_STORAGE_KEY, String(next));
-    } catch {
-      /* Keep this tab's preference when storage is unavailable. */
-    }
-    window.dispatchEvent(new Event('crm-contact-panel'));
-  }, []);
 
   // Fire the deep-link auto-select exactly once per URL — subsequent
   // list refreshes (realtime, manual refetch) must not snap the user
@@ -270,8 +249,10 @@ function InboxPageInner() {
   // Handle realtime message events
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
+      // No list reload here: every message insert is followed by a
+      // conversation UPDATE, which reconciles the list below. Status
+      // UPDATEs (delivered/read) never change the list.
       const newMsg = event.new;
-      setListRefreshToken((value) => value + 1);
 
       if (event.eventType === 'INSERT') {
         // Add to messages if it belongs to active conversation
@@ -331,7 +312,15 @@ function InboxPageInner() {
       old: Partial<Conversation>;
     }) => {
       const conv = event.new;
-      setListRefreshToken((value) => value + 1);
+      if (
+        event.eventType === 'UPDATE' &&
+        knownConvIdsRef.current.has(conv.id)
+      ) {
+        scheduleListRefresh();
+      } else {
+        // A conversation not in the loaded list may belong in it now.
+        setListRefreshToken((value) => value + 1);
+      }
 
       if (event.eventType === 'UPDATE') {
         if (knownConvIdsRef.current.has(conv.id)) {
@@ -362,7 +351,7 @@ function InboxPageInner() {
         }
       }
     },
-    [activeConversation]
+    [activeConversation, scheduleListRefresh]
   );
 
   // Reconcile list/history directly when the realtime subscription reconnects.
@@ -371,7 +360,8 @@ function InboxPageInner() {
     onMessageEvent: handleMessageEvent,
     onConversationEvent: handleConversationEvent,
     onReconnect: () => setResyncToken((value) => value + 1),
-    enabled: true,
+    conversationFilter: accountId ? `account_id=eq.${accountId}` : undefined,
+    enabled: !!accountId,
   });
 
   /**
@@ -496,6 +486,7 @@ function InboxPageInner() {
       const url = new URL(window.location.href);
       url.searchParams.set('c', conv.id);
       url.searchParams.delete('followup');
+      url.searchParams.delete('reply');
       url.searchParams.delete('m');
       window.history.replaceState(
         null,
@@ -525,6 +516,8 @@ function InboxPageInner() {
       const url = new URL(window.location.href);
       url.searchParams.set('c', conversationId);
       url.searchParams.set('m', messageId);
+      url.searchParams.delete('followup');
+      url.searchParams.delete('reply');
       window.history.replaceState(
         window.history.state,
         '',
@@ -549,6 +542,7 @@ function InboxPageInner() {
     url.searchParams.delete('c');
     url.searchParams.delete('m');
     url.searchParams.delete('followup');
+    url.searchParams.delete('reply');
     window.history.replaceState(
       null,
       '',
@@ -747,26 +741,9 @@ function InboxPageInner() {
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
-            onToggleContactPanel={handleToggleContactPanel}
+            detailsRefreshToken={dealsRefreshToken}
           />
         </div>
-
-        {/* Right panel: Contact sidebar — desktop only, and only when the
-            agent hasn't collapsed it via the thread-header toggle (#258).
-            On mobile it's always hidden (the `lg:block` below), so the
-            toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && activeConversation && activeContact && (
-          <DeferredContactPanel
-            onPhotoChange={handleContactPhotoChange}
-            key={activeContact.id}
-            ready={readyConversationId === activeConversation.id}
-            contact={activeContact}
-            conversation={activeConversation}
-            sharedMessages={messages}
-            refreshToken={dealsRefreshToken}
-          />
-        )}
       </div>
     </div>
   );
