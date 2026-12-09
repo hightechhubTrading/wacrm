@@ -728,7 +728,7 @@ function InboxPageInner() {
   const hasActiveConv = !!activeConversation;
 
   return (
-    <div className="crm-inbox -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6">
+    <div className="crm-inbox flex flex-col overflow-hidden">
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
       {whatsappConnected === false && (

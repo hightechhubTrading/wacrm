@@ -1,13 +1,15 @@
 /* Connected inbox composition. Physical message sides are owned by the components. */
-.crm-workspace:has(.crm-inbox) main {
+.crm-workspace:has(.crm-main[data-area='inbox']) {
+  position: fixed;
+  inset: 0;
+  height: var(--crm-viewport-height, auto);
+}
+.crm-main[data-area='inbox'] {
   padding: 0;
   overflow: hidden;
   scrollbar-gutter: auto;
-  min-height: 0;
 }
 .crm-inbox {
-  margin: 0;
-  padding: 0;
   height: 100%;
   gap: 0;
 }
@@ -446,16 +448,15 @@
   html[data-mode='dark'] body:has(.crm-inbox) {
     background: #111319;
   }
-  .crm-workspace:has(.crm-inbox) {
+  .crm-workspace:has(.crm-main[data-area='inbox']) {
     width: 100%;
     max-width: none;
-    height: 100dvh;
     margin: 0;
     border-radius: 0;
     border: 0;
     box-shadow: none;
   }
-  .crm-workspace:has(.crm-inbox) > div > header {
+  .crm-workspace:has(.crm-main[data-area='inbox']) > div > header {
     display: none;
   }
   .crm-nav-rail {

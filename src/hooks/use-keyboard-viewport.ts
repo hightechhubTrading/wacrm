@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 export function useKeyboardViewport() {
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    if (!viewport || navigator.maxTouchPoints === 0) return;
     let frame = 0;
     const sync = () => {
       cancelAnimationFrame(frame);
