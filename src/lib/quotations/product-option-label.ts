@@ -65,6 +65,8 @@ const arabic: Record<string, string> = {
   'Attached to wall': 'متصل بالجدار',
   'Free-standing': 'قائم بذاته',
   '180 minutes': '180 دقيقة',
+  '8 cm': '٨ سم',
+  '11 cm': '١١ سم',
 };
 /** Display translation only; stored choice values stay stable across locales. */
 export function productOptionLabel(value: string, locale: string): string {

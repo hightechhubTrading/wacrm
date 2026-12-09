@@ -30,42 +30,30 @@ import {
 import { FileText, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-interface QuotationsDialogProps {
+type QuotationsDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  dealId: string;
-  contactId?: string | null;
-}
+} & (
+  | { dealId: string; contactId?: string | null; conversationId?: never }
+  | { conversationId: string; dealId?: never; contactId?: never }
+);
 
-/**
- * Per-deal Quotations popup. Lists every quotation already linked to
- * this deal (`GET /api/quotations?dealId=`, this task's extension of
- * Task 6/11's list route) and lets the agent start a new one pre-filled
- * with this deal's `dealId`/`contactId` (`POST /api/quotations`, Task
- * 6/11).
- *
- * No `accountId` prop -- matching every other component in this feature
- * (Tasks 11-13, `quotation-list.tsx`) -- the API always derives it
- * server-side from the caller's own session (`ctx.accountId`) and
- * ignores any client-supplied value.
- *
- * Mirrors `order-info-dialog.tsx`'s shape: same Sheet container, and
- * the same lifted `open`/`onOpenChange` state pattern (state lives in
- * the pipelines page, not here) rather than a local dialog-open flag.
- */
 export function QuotationsDialog({
   open,
   onOpenChange,
   dealId,
   contactId,
+  conversationId,
 }: QuotationsDialogProps) {
   const t = useTranslations('Pipelines.quotationsDialog');
   const tStatus = useTranslations('QuotationWorkspace');
   const tWorkspace = useTranslations('Workspace');
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const tList = useTranslations('Workspace');
-  const [paging, setPaging] = useState({ dealId, page: 1 });
-  const page = paging.dealId === dealId ? paging.page : 1;
+  const scope = conversationId ? 'conversationId' : 'dealId';
+  const scopeId = conversationId ?? dealId;
+  const [paging, setPaging] = useState({ scopeId, page: 1 });
+  const page = paging.scopeId === scopeId ? paging.page : 1;
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -91,7 +79,7 @@ export function QuotationsDialog({
     setLoading(true);
     setLoadError(false);
     fetch(
-      `/api/quotations?${new URLSearchParams({ dealId, page: String(page), pageSize: '25' })}`,
+      `/api/quotations?${new URLSearchParams({ [scope]: scopeId, page: String(page), pageSize: '25' })}`,
       { signal: controller.signal }
     )
       .then(async (res) => {
@@ -110,7 +98,7 @@ export function QuotationsDialog({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [open, dealId, page, retry]);
+  }, [open, scope, scopeId, page, retry]);
 
   useEffect(() => {
     if (!open) return;
@@ -143,8 +131,9 @@ export function QuotationsDialog({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          dealId,
-          contactId: contactId ?? undefined,
+          ...(conversationId
+            ? { conversationId }
+            : { dealId, contactId: contactId ?? undefined }),
           productCode:
             product?.productCode &&
             productCodes.some((c) => c.code === product.productCode)
@@ -232,7 +221,7 @@ export function QuotationsDialog({
                   size="sm"
                   variant="outline"
                   disabled={page <= 1}
-                  onClick={() => setPaging({ dealId, page: page - 1 })}
+                  onClick={() => setPaging({ scopeId, page: page - 1 })}
                 >
                   {tList('previousPage')}
                 </Button>
@@ -247,7 +236,7 @@ export function QuotationsDialog({
                   size="sm"
                   variant="outline"
                   disabled={page * 25 >= total}
-                  onClick={() => setPaging({ dealId, page: page + 1 })}
+                  onClick={() => setPaging({ scopeId, page: page + 1 })}
                 >
                   {tList('nextPage')}
                 </Button>

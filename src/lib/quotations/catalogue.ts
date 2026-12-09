@@ -7,7 +7,11 @@ import {
 } from './payment-plan';
 import { productProfile, customerSpecification } from './product-profile';
 import type { QuotationItemToSave } from './crud';
-import type { KnowledgeRecord, QuotationKnowledge } from './knowledge/types';
+import {
+  isInternalStartingPrice,
+  type KnowledgeRecord,
+  type QuotationKnowledge,
+} from './knowledge/types';
 import { snapshot } from './knowledge/calculations';
 import { normalizedQuantityUnit } from './knowledge/normalization';
 
@@ -16,6 +20,7 @@ export interface CatalogueProduct {
   name: string;
   name_ar: string | null;
   description: string;
+  description_ar?: string | null;
   specifications: string;
   parent_id: string | null;
   kind: string;
@@ -97,11 +102,24 @@ export function catalogueTerms(
   };
 }
 export function quotationSpecification(
-  p: Pick<CatalogueProduct, 'specifications' | 'description'>
+  p: Pick<CatalogueProduct, 'specifications' | 'description' | 'description_ar'>
 ) {
-  return customerSpecification(p.specifications.trim() || p.description).join(
-    '\n'
-  );
+  const base = (p.specifications.trim() || p.description).split(
+    /^Previously recorded product details:/im
+  )[0];
+  return [
+    ...new Set([
+      ...customerSpecification(base),
+      ...customerSpecification(p.description_ar ?? ''),
+    ]),
+  ].join('\n');
+}
+
+/** Updated price-list evidence is staff reference, including conditional amounts. */
+export function cataloguePriceList(p: CatalogueProduct) {
+  return p.sources
+    .filter(isInternalStartingPrice)
+    .sort((a, b) => a.source_row - b.source_row);
 }
 
 export function cataloguePriceUnit(r: KnowledgeRecord): string | null {
@@ -115,6 +133,7 @@ export function cataloguePriceUnit(r: KnowledgeRecord): string | null {
     : null;
 }
 export function cataloguePriceRows(p: CatalogueProduct) {
+  if (cataloguePriceList(p).length) return [];
   return p.sources.filter((r) => {
     if (
       r.kind !== 'price' ||
@@ -172,7 +191,10 @@ export function catalogueItem(
     qty: 1,
     kind: p.inventory_type === 'service' ? 'Service' : undefined,
     unitPrice:
-      currency === 'QAR' && p.price_min !== null && p.price_min === p.price_max
+      currency === 'QAR' &&
+      !cataloguePriceList(p).length &&
+      p.price_min !== null &&
+      p.price_min === p.price_max
         ? p.price_min
         : undefined,
   };

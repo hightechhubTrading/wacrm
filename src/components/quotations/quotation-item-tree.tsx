@@ -79,7 +79,12 @@ function DiscountFields({
         min={0}
         step="any"
         value={discountValue ?? 0}
-        onChange={(e) => onChange({ discountValue: Number(e.target.value) })}
+        onChange={(e) =>
+          onChange({
+            discountType: discountType ?? 'percent',
+            discountValue: Number(e.target.value),
+          })
+        }
         disabled={disabled}
         className="w-20"
       />

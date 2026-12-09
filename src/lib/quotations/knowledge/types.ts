@@ -32,6 +32,9 @@ export interface KnowledgeRecord {
   reviewed_at: string | null;
   configuration: KnowledgeConfiguration;
 }
+export function isInternalStartingPrice(record: KnowledgeRecord): boolean {
+  return record.kind === 'price' && record.data.price_list === 'installation';
+}
 export interface KnowledgeConfiguration {
   commercial?: {
     deliveryTerms?: string;

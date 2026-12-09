@@ -22,6 +22,7 @@ import {
   type CatalogueProduct,
   type CatalogueSelection,
 } from '@/lib/quotations/catalogue';
+import { PriceListReference } from './price-list-reference';
 export function CataloguePicker({
   open,
   onOpenChange,
@@ -335,6 +336,7 @@ export function CataloguePicker({
                       </li>
                     ))}
                 </ul>
+                {selected && <PriceListReference product={selected} />}
                 <p className="qp-subtle">
                   {l(
                     'Set dimensions, finish, equipment and price in the item editor. Payment and delivery are organized in Commercial terms.',

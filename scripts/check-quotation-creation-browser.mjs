@@ -1,4 +1,4 @@
-/** Both real creation entry points; API writes are intercepted. Configuration/save/document journeys live in check-quotation-redesign-browser.mjs. */
+/** Real quotation creation entry points with intercepted API writes. */
 import {
   mkdtemp,
   realpath,
@@ -61,7 +61,7 @@ try {
   );
   await writeFile(
     join(root, 'auth.ts'),
-    "export function useAuth(){return {accountId:'fixture-account',accountRole:'owner',profileLoading:false}}"
+    "export function useAuth(){return {accountId:'fixture-account',accountRole:'agent',profileLoading:false}}"
   );
   await writeFile(
     join(root, 'can.ts'),
@@ -73,7 +73,12 @@ try {
   );
   await writeFile(
     join(root, 'main.tsx'),
-    `import React from'react';import{createRoot}from'react-dom/client';import{NextIntlClientProvider}from'next-intl';import{QuotationList}from${JSON.stringify(join(project, 'src/components/quotations/quotation-list.tsx'))};import{QuotationsDialog}from${JSON.stringify(join(project, 'src/components/pipelines/quotations-dialog.tsx'))};import en from${JSON.stringify(join(project, 'messages/en.json'))};import ar from${JSON.stringify(join(project, 'messages/ar.json'))};import${JSON.stringify(join(project, 'src/app/globals.css'))};const locale=localStorage.getItem('fixtureLocale')||'en',mode=localStorage.getItem('fixtureMode')||'light';document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr';document.documentElement.dataset.mode=mode;document.documentElement.dataset.theme='navy-gold';document.documentElement.classList.toggle('dark',mode==='dark');createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='ar'?ar:en} timeZone="Asia/Qatar"><main style={{padding:24}}>{location.pathname.startsWith('/quotations/')?<p>Created quotation fixture</p>:location.search.includes('deal=true')?<QuotationsDialog open onOpenChange={()=>{}} dealId="33333333-3333-4333-8333-333333333333" contactId="44444444-4444-4444-8444-444444444444"/>:<QuotationList/>}</main></NextIntlClientProvider>);`
+    `import React from'react';import{createRoot}from'react-dom/client';import{NextIntlClientProvider}from'next-intl';import{QuotationList}from${JSON.stringify(join(project, 'src/components/quotations/quotation-list.tsx'))};import{QuotationsDialog}from${JSON.stringify(join(project, 'src/components/pipelines/quotations-dialog.tsx'))};import en from${JSON.stringify(join(project, 'messages/en.json'))};import ar from${JSON.stringify(join(project, 'messages/ar.json'))};import${JSON.stringify(join(project, 'src/app/globals.css'))};const locale=localStorage.getItem('fixtureLocale')||'en',mode=localStorage.getItem('fixtureMode')||'light';document.documentElement.lang=locale;document.documentElement.dir=locale==='ar'?'rtl':'ltr';document.documentElement.dataset.mode=mode;document.documentElement.dataset.theme='navy-gold';document.documentElement.classList.toggle('dark',mode==='dark');
+    const entry = new URLSearchParams(location.search).get('entry');
+    const content = location.pathname.startsWith('/quotations/') ? <p>Created quotation fixture</p> : entry === 'deal'
+      ? <QuotationsDialog open onOpenChange={()=>{}} dealId="33333333-3333-4333-8333-333333333333" contactId="44444444-4444-4444-8444-444444444444"/>
+      : entry === 'chat' ? <QuotationsDialog open onOpenChange={()=>{}} conversationId="55555555-5555-4555-8555-555555555555"/> : <QuotationList/>;
+    createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='ar'?ar:en} timeZone="Asia/Qatar"><main style={{padding:24}}>{content}</main></NextIntlClientProvider>);`
   );
   const config = {
     configFile: false,
@@ -107,7 +112,7 @@ try {
   browser = await chromium.launch({
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
   });
-  for (const entry of ['list', 'deal'])
+  for (const entry of ['list', 'deal', 'chat'])
     for (const locale of ['en', 'ar'])
       for (const mode of ['light', 'dark'])
         for (const width of [390, 1440]) {
@@ -196,15 +201,14 @@ try {
             await readFile(join(project, `messages/${locale}.json`), 'utf8')
           );
           await page.goto(
-            server.resolvedUrls.local[0] +
-              (entry === 'deal' ? '?deal=true' : '')
+            server.resolvedUrls.local[0] + `?entry=${entry}`
           );
           await page
             .getByRole('button', {
               name:
-                entry === 'deal'
-                  ? messages.Pipelines.quotationsDialog.newQuotation
-                  : messages.Workspace.newQuotation,
+                entry === 'list'
+                  ? messages.Workspace.newQuotation
+                  : messages.Pipelines.quotationsDialog.newQuotation,
               exact: true,
             })
             .click();
@@ -247,6 +251,14 @@ try {
               '44444444-4444-4444-8444-444444444444'
             );
           }
+          if (entry === 'chat') {
+            assert.equal(
+              posted.conversationId,
+              '55555555-5555-4555-8555-555555555555'
+            );
+            assert.equal(posted.dealId, undefined);
+            assert.equal(posted.contactId, undefined);
+          }
           const draft = ws.draftFromQuotation(created);
           assert.equal(draft.items[0].itemCode, 'WS01');
           assert.equal(draft.items[0].unit, 'm2');
@@ -257,7 +269,7 @@ try {
         }
   assert.deepEqual(errors, []);
   console.log(
-    `${count} creation entry-point journeys passed: standalone and deal, English/Arabic, light/dark, mobile/desktop. Product-derived reference/unit preserved; no rate guessed and no live writes.`
+    `${count} agent quotation creation journeys passed: standalone, deal and chat, English/Arabic, light/dark, mobile/desktop. No live writes.`
   );
 } finally {
   await browser?.close();

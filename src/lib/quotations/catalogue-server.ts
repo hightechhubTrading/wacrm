@@ -14,7 +14,7 @@ export async function loadQuotationCatalogue(
       db
         .from('ai_products')
         .select(
-          'id,name,name_ar,description,specifications,parent_id,kind,status,superseded_by,inventory_type,sku,unit_of_measure,price_min,price_max,price_unit,customer_visible,aliases'
+          'id,name,name_ar,description,description_ar,specifications,parent_id,kind,status,superseded_by,inventory_type,sku,unit_of_measure,price_min,price_max,price_unit,customer_visible,aliases'
         )
         .eq('account_id', accountId)
         .order('name')

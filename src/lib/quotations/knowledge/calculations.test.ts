@@ -21,6 +21,15 @@ import { buildQuotationHtml } from '../build-html';
 import examples from './fixtures/shutter55-examples.json';
 import { id, record, item } from './test-fixtures';
 describe('reviewed quotation prices', () => {
+  it('keeps internal starting prices out of automatic quote calculations', () => {
+    expect(() =>
+      calculatePrice(
+        { ...record, data: { ...record.data, price_list: 'installation' } },
+        item
+      )
+    ).toThrow('Enter the final quotation price');
+  });
+
   it('requires approval and explicit reviewed pricing', () => {
     expect(() =>
       calculatePrice({ ...record, review_status: 'pending' }, item)

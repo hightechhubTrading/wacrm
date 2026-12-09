@@ -186,6 +186,12 @@ try {
           },
           { locale, mode }
         );
+        await page.route('**/fixture.pdf', (route) =>
+          route.fulfill({
+            contentType: 'application/pdf',
+            body: generated.at(-1).pdf,
+          })
+        );
         await page.route('**/api/**', async (route) => {
           const req = route.request(),
             url = new URL(req.url()),
@@ -423,15 +429,16 @@ try {
           path: path.join(evidence, `${locale}-${mode}-${width}-preview.png`),
           fullPage: true,
         });
-        await Promise.all([
-          page.waitForResponse(
-            (r) =>
-              r.url().endsWith('/documents') && r.request().method() === 'POST'
-          ),
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
           page
             .getByRole('button', { name: messages.downloadPdf, exact: true })
             .click(),
         ]);
+        assert.equal(
+          download.suggestedFilename(),
+          'HT-26-WS-901 - Sample Villa - Villa renovation - Rev-00.pdf'
+        );
         await page.waitForFunction(
           () =>
             document.querySelector('.qw-save-state')?.dataset.state === 'saved'

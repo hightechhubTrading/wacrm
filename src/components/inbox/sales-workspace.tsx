@@ -96,13 +96,8 @@ export function NextSalesAction({
         )}
       </div>
       {onOpenJob && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="lg:hidden"
-          onClick={onOpenJob}
-        >
-          {t('job')}
+        <Button size="sm" variant="outline" onClick={onOpenJob}>
+          {t('jobPanel')}
         </Button>
       )}
       {action?.kind === 'reply' && (

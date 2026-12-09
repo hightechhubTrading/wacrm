@@ -1,10 +1,11 @@
 import { productMapFieldLabels } from './product-map-fields';
+import { productOptionLabel } from './product-option-label';
 import { areaPerItem, billableQuantity, isNonChargeable } from './totals';
 import { amountInWordsBilingual } from './number-to-words';
 import { QUOTATION_TEMPLATE_HTML } from './templates/quotation-html';
 import { SALES_STAMP_SVG } from './sales-stamp';
 import { DOCUMENT_CSS } from './document-layout';
-import { customerSpecification } from './product-profile';
+import { quotedSpecification } from './product-profile';
 import { eventLabel, legacyPaymentPlan, paymentAmounts } from './payment-plan';
 import type { Quotation, QuotationItem } from './types';
 const fonts = (
@@ -34,6 +35,15 @@ const lines = (text: string | undefined) =>
     .filter((s) => s.trim())
     .map((s) => `<li dir="auto">${esc(s)}</li>`)
     .join('') ?? '';
+function factValue(value: string) {
+  const arabic = productOptionLabel(value, 'ar');
+  return (
+    esc(value) +
+    (arabic === value
+      ? ''
+      : ` <span class="ar" lang="ar" dir="rtl">${esc(arabic)}</span>`)
+  );
+}
 function itemRow(item: QuotationItem): string {
   if (item.itemType === 'section')
     return `<tr class="section-row"><td colspan="6">${esc(item.description)}</td></tr>`;
@@ -130,7 +140,10 @@ export function buildQuotationHtml(
             )
             .map(([k, v]) => [labels[k] ?? k, v]),
         ];
-      const specs = customerSpecification(item.specification ?? '').filter(
+      const specs = quotedSpecification(
+        item.specification ?? '',
+        options?.selections
+      ).filter(
         (s) =>
           !/^Charged per (?:job|linear metre|metre of door width)\.?$/i.test(s)
       );
@@ -151,7 +164,7 @@ export function buildQuotationHtml(
         (c) => c.parentItemId === item.id && c.kind === 'Included'
       );
       if (!facts.length && !specs.length && !included.length) return '';
-      return `<section class="product-spec"><header><span class="mono">${esc(item.itemCode)}</span><h3>${esc(item.description)}</h3></header><div class="spec-content">${facts.length ? `<dl class="configuration-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd dir="auto">${esc(v)}</dd></div>`).join('')}</dl>` : ''}${specs.length ? `<ul>${specs.map((s) => `<li dir="auto">${esc(s)}</li>`).join('')}</ul>` : ''}${included.length ? `<div class="included-equipment"><strong>Included in package · المعدات المشمولة</strong>${included.map((c) => `<p dir="auto">${esc(c.description)}${c.descriptionAr ? ' · ' + esc(c.descriptionAr) : ''} × ${c.qty ?? 1}${c.unit === 'per_product' ? ' per product · لكل منتج' : ''}${c.specification && c.specification.replace(/[.\s]/g, '').toLowerCase() !== (c.description ?? '').replace(/[.\s]/g, '').toLowerCase() ? ' — ' + esc(c.specification) : ''}</p>`).join('')}</div>` : ''}</div></section>`;
+      return `<section class="product-spec"><header><span class="mono">${esc(item.itemCode)}</span><h3>${esc(item.description)}${item.descriptionAr ? ` <span class="ar" lang="ar" dir="rtl">${esc(item.descriptionAr)}</span>` : ''}</h3></header><div class="spec-content">${facts.length ? `<dl class="configuration-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd dir="auto">${factValue(v)}</dd></div>`).join('')}</dl>` : ''}${specs.length ? `<ul>${specs.map((s) => `<li dir="auto">${esc(s)}</li>`).join('')}</ul>` : ''}${included.length ? `<div class="included-equipment"><strong>Included in package · المعدات المشمولة</strong>${included.map((c) => `<p dir="auto">${esc(c.description)}${c.descriptionAr ? ' · ' + esc(c.descriptionAr) : ''} × ${c.qty ?? 1}${c.unit === 'per_product' ? ' per product · لكل منتج' : ''}${c.specification && c.specification.replace(/[.\s]/g, '').toLowerCase() !== (c.description ?? '').replace(/[.\s]/g, '').toLowerCase() ? ' — ' + esc(c.specification) : ''}</p>`).join('')}</div>` : ''}</div></section>`;
     })
     .join('');
   const plan =

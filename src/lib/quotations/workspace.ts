@@ -20,6 +20,7 @@ import type {
 } from './types';
 import { validQuotationKnowledge } from './knowledge/validation';
 import { knowledgeExportError } from './knowledge/calculations';
+import { removeCatalogueChoices } from './product-profile';
 
 export type QuotationWithItems = Quotation & { items: QuotationItem[] };
 export interface QuotationDraft {
@@ -91,6 +92,10 @@ export function draftFromQuotation(
     `${new Date(q.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Qatar' })}T12:00:00Z`
   );
   validity.setUTCDate(validity.getUTCDate() + 15);
+  const cleanSpecification = (text: string | null | undefined) =>
+    q.status === 'draft' && applyDefaults
+      ? removeCatalogueChoices(text ?? '')
+      : (text ?? '');
   return {
     clientName: q.clientName ?? '',
     clientPhone: q.clientPhone ?? '',
@@ -119,7 +124,12 @@ export function draftFromQuotation(
       ...documentDetails,
     },
     items: catalogueSeed
-      ? [{ ...catalogueSeed.item }]
+      ? [
+          {
+            ...catalogueSeed.item,
+            specification: cleanSpecification(catalogueSeed.item.specification),
+          },
+        ]
       : [...q.items]
           .sort((a, b) => a.position - b.position)
           .map((i) => ({
@@ -131,7 +141,7 @@ export function draftFromQuotation(
             itemCode: i.itemCode ?? undefined,
             description: i.description ?? '',
             descriptionAr: i.descriptionAr ?? '',
-            specification: i.specification ?? '',
+            specification: cleanSpecification(i.specification),
             unit: i.unit ?? 'piece',
             measurementUnit: i.measurementUnit ?? 'mm',
             sizeW: i.sizeW ?? undefined,

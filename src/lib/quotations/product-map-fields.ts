@@ -29,6 +29,7 @@ export const productMapFieldLabels: Record<string, [string, string]> = {
   mounting: ['Mounting', 'طريقة التثبيت'],
   rating: ['Rating (minutes), with certificate', 'التصنيف بالدقائق مع الشهادة'],
   lighting: ['Lighting', 'الإضاءة'],
+  thickness: ['Door thickness', 'سماكة الباب'],
 };
 const keys: Record<string, string> = {
   Box: 'box',
@@ -52,6 +53,7 @@ const keys: Record<string, string> = {
   Opening: 'opening',
   Rating: 'rating',
   Lighting: 'lighting',
+  Thickness: 'thickness',
 };
 const field = (key: string, options?: string[]): ProductField => ({
   key,

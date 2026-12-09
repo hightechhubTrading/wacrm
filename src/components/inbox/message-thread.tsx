@@ -84,6 +84,8 @@ import {
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { NextSalesAction } from './sales-workspace';
+import { QuotationsDialog } from '@/components/pipelines/quotations-dialog';
+import { Button } from '@/components/ui/button';
 import { AiFollowups } from './ai-followups';
 import { Agenda } from '@/components/dashboard/agenda';
 import { buildReplyPreview } from './reply-quote';
@@ -324,6 +326,12 @@ export function MessageThread({
   const lastScrolledMessage = useRef<string | null>(null);
   const positionedConversation = useRef<string | undefined>(undefined);
   const [mobileJobOpen, setMobileJobOpen] = useState(false);
+  const [detailsSection, setDetailsSection] = useState<'overview' | 'sales'>(
+    'overview'
+  );
+  const [quotesConversation, setQuotesConversation] = useState<string | null>(
+    null
+  );
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
@@ -1297,7 +1305,10 @@ export function MessageThread({
             className="text-muted-foreground hover:bg-muted inline-flex h-9 w-9 items-center justify-center rounded-md min-[1400px]:hidden"
             aria-label={t('showContactPanel')}
             ref={contactTrigger}
-            onClick={() => setMobileJobOpen(true)}
+            onClick={() => {
+              setDetailsSection('overview');
+              setMobileJobOpen(true);
+            }}
           >
             <PanelRightOpen className="h-4 w-4" />
           </button>
@@ -1421,9 +1432,10 @@ export function MessageThread({
           </SheetHeader>
           <ContactSidebar
             onPhotoChange={onContactPhotoChange}
-            key={conversation.id}
+            key={`${conversation.id}:${detailsSection}`}
             contact={contact}
             conversation={conversation}
+            initialSection={detailsSection}
             sharedMessages={messages}
             refreshToken={messages.length}
             onOpenSharedMessage={(id) => {
@@ -1742,6 +1754,19 @@ export function MessageThread({
               />
             </TabsContent>
             <TabsContent value="sales">
+              {canSendMessages && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="m-3"
+                  onClick={() => {
+                    setToolsView(null);
+                    setQuotesConversation(conversation.id);
+                  }}
+                >
+                  <FileText aria-hidden /> {t('customerQuotations')}
+                </Button>
+              )}
               <NextSalesAction
                 key={conversation.id}
                 conversation={conversation}
@@ -1759,6 +1784,7 @@ export function MessageThread({
                 }}
                 onOpenJob={() => {
                   setToolsView(null);
+                  setDetailsSection('sales');
                   setMobileJobOpen(true);
                 }}
               />
@@ -1777,6 +1803,15 @@ export function MessageThread({
           </Tabs>
         </SheetContent>
       </Sheet>
+      {canSendMessages && quotesConversation === conversation.id && (
+        <QuotationsDialog
+          open
+          conversationId={conversation.id}
+          onOpenChange={(open) => {
+            if (!open) setQuotesConversation(null);
+          }}
+        />
+      )}
       {quotationTarget && quotationDocument && (
         <QuotationAttachment
           key={`${conversation.id}:${quotationDocument}`}

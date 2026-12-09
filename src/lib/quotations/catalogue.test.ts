@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   catalogueItem,
+  cataloguePriceList,
+  cataloguePriceRows,
   catalogueTerms,
   cataloguePaymentOptions,
   parseCatalogueSelection,
@@ -96,6 +98,38 @@ const quote = {
   items: [],
 } satisfies QuotationWithItems;
 describe('catalogue quotation creation', () => {
+  it('uses an updated conditional price list as reference without defaulting to an older rate', () => {
+    const updated = {
+      ...product,
+      price_min: 390,
+      price_max: 390,
+      sources: [
+        ...product.sources,
+        {
+          ...product.sources[0],
+          id: 'updated-price',
+          data: { price_list: 'installation', amount_qar: '350' },
+        },
+      ],
+    };
+    expect(cataloguePriceList(updated).map((r) => r.data.amount_qar)).toEqual([
+      '350',
+    ]);
+    expect(cataloguePriceRows(updated)).toEqual([]);
+    expect(catalogueItem(updated, id, 'WS01').item.unitPrice).toBeUndefined();
+  });
+
+  it('copies the bilingual product facts without copying the configuration menu', () => {
+    const updated = {
+      ...product,
+      specifications:
+        'Aluminium slats.\nConfiguration choices: Manual crank | Motor with remote; Box: Angled | Square.\nSupply and installation included.',
+      description_ar: 'شرائح ألمنيوم.',
+    };
+    expect(catalogueItem(updated, id, 'WS01').item.specification).toBe(
+      'Aluminium slats.\nSupply and installation included.\nشرائح ألمنيوم.'
+    );
+  });
   it('loads exact specifications and units without choosing the minimum of an estimate', () => {
     const { item } = catalogueItem(product, id, 'D01');
     expect(item.productId).toBe(id);

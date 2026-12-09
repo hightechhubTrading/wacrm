@@ -1,4 +1,4 @@
-import type { KnowledgeRecord } from './types';
+import { isInternalStartingPrice, type KnowledgeRecord } from './types';
 
 /** Company documents establish the evidence. Normalize presentation, never invent
  * missing commercial choices or mutate the original strings/snapshot labels. */
@@ -162,7 +162,7 @@ export function sourceProvenance(kind: string, ar: boolean) {
   return ar ? 'موثق بسجلات الشركة' : 'Documented in company records';
 }
 export function sourceReadyToApply(r: KnowledgeRecord) {
-  if (r.review_status !== 'approved') return false;
+  if (r.review_status !== 'approved' || isInternalStartingPrice(r)) return false;
   if (['price', 'grid'].includes(r.kind)) return !!r.configuration.pricing;
   if (r.kind === 'product') return !!r.configuration.catalogItemId;
   if (r.kind === 'supplier') return !!r.configuration.supplierCost;

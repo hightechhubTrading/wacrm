@@ -133,17 +133,54 @@ export function sellableCatalogue(
   const parents = new Set(items.map((p) => p.parent_id).filter(Boolean));
   return items.filter((p) => p.kind !== 'family' && !parents.has(p.id));
 }
+export function removeCatalogueChoices(text: string): string {
+  // Earlier drafts stored the catalogue choice line split after semicolons.
+  return text.replace(
+    /^Configuration choices:[^\n]*(?:(?<=;)\n[^\n]+)*\n?/gim,
+    ''
+  );
+}
+
 export function customerSpecification(text: string): string[] {
-  return text
+  return removeCatalogueChoices(text)
     .split(/\n|(?<=[.;])\s+(?=[A-Z])/)
     .map((s) => s.replace(/^[•\s]+/, '').trim())
     .filter(
       (s) =>
         s &&
-        !/^(?:Current observed|التكوين الحالي المرصود|Source:|المصدر:|Recorded |Observed |Offer payments:|Payment|Delivery|Warranty|Model-specific commercial|Equipment and installation details|.*not yet recorded|.*remains? (?:open|a separate)|.*are recorded|.*in the source)/i.test(
+        !/^(?:Current observed|التكوين الحالي المرصود|Source:|المصدر:|Recorded |Observed |Offer payments:|Payment|Delivery|Warranty|Model-specific commercial|Equipment and installation details|Previously recorded product details:|.*not yet recorded|.*remains? (?:open|a separate)|.*are recorded|.*in the source)/i.test(
           s
         )
     );
+}
+
+/** Remove known option-dependent boilerplate copied into earlier quotations. */
+export function quotedSpecification(
+  text: string,
+  selections: Record<string, string> = {}
+): string[] {
+  return customerSpecification(text).filter(
+    (line) =>
+      !(
+        selections.finish &&
+        /^(?:Beige or white\.|متوفرة باللونين البيج والأبيض\.)$/i.test(line)
+      ) &&
+      !(
+        selections.design &&
+        selections.design !== 'Decorative outside face' &&
+        /^Decorative design on the exterior face only\.$/i.test(line)
+      ) &&
+      !(
+        selections.handle === 'Special' &&
+        /^External handle up to 1\.5 m; special handles are an extra charge\.$/i.test(
+          line
+        )
+      ) &&
+      !(
+        selections.lock === 'Smart' &&
+        /^Smart lock excluded from the documented base offer\b/i.test(line)
+      )
+  );
 }
 
 export function catalogueChoices(products: CatalogueProduct[]) {

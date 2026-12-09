@@ -52,6 +52,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fillQuotationContext } from '@/lib/quotations/context';
 import { createClient } from '@/lib/supabase/client';
+import { quotationPdfFilename } from '@/lib/quotations/pdf-filename';
 import { computeQuotationTotals } from '@/lib/quotations/totals';
 import {
   draftFromQuotation,
@@ -525,11 +526,22 @@ export function QuotationWorkspace({
           `${data.inboxUrl}&quotation=${encodeURIComponent(q.id)}&document=${encodeURIComponent(generated.documentId)}`
         );
       } else {
+        const response = await fetch(generated.publicUrl, {
+          credentials: 'omit',
+        });
+        if (!response.ok) {
+          setError(t('exportError'));
+          return;
+        }
+        const url = URL.createObjectURL(await response.blob());
         const anchor = document.createElement('a');
-        anchor.href = generated.publicUrl;
-        anchor.target = '_blank';
-        anchor.rel = 'noopener';
+        anchor.href = url;
+        anchor.download = quotationPdfFilename({
+          ...q,
+          revision: generated.revision,
+        });
         anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch {
       setError(t(send ? 'sendError' : 'exportError'));
@@ -590,16 +602,42 @@ export function QuotationWorkspace({
     label: string,
     type = 'text'
   ) {
+    const hints: Partial<Record<typeof key, string>> = {
+      clientPhone: l(
+        'Include the country code, for example +974.',
+        'أضف رمز الدولة، مثال: ‎+974.'
+      ),
+      projectName: l(
+        'Use the site or project name the customer recognizes.',
+        'اكتب اسم الموقع أو المشروع المعروف للعميل.'
+      ),
+      location: l(
+        'Enter the area and site address for delivery or installation.',
+        'اكتب المنطقة وعنوان الموقع للتسليم أو التركيب.'
+      ),
+      subject: l(
+        'Summarize what you are offering in one line.',
+        'لخّص ما يشمله العرض في سطر واحد.'
+      ),
+    };
+    const hint = hints[key];
     return (
       <label>
         {t(label)}
         <Input
+          aria-label={t(label)}
+          aria-describedby={hint ? `qw-${key}-hint` : undefined}
           type={type}
           dir={type === 'tel' ? 'ltr' : 'auto'}
           value={draft[key]}
           disabled={disabled}
           onChange={(e) => setField(key, e.target.value)}
         />
+        {hint && (
+          <small className="qp-subtle" id={`qw-${key}-hint`}>
+            {hint}
+          </small>
+        )}
       </label>
     );
   }
@@ -1094,17 +1132,25 @@ export function QuotationWorkspace({
                 disabled={disabled}
               />
             </div>
-            <details className="qw-details">
+            <details className="qw-details" data-section-tone="details">
               <summary>{t('moreDetails')}</summary>
               <div className="qw-form-grid">
                 <label>
                   {t('subjectAr')}
                   <Input
+                    aria-label={t('subjectAr')}
+                    aria-describedby="qw-subject-ar-hint"
                     dir="rtl"
                     value={details.subjectAr ?? ''}
                     disabled={disabled}
                     onChange={(e) => setDetail('subjectAr', e.target.value)}
                   />
+                  <small className="qp-subtle" id="qw-subject-ar-hint">
+                    {l(
+                      'Enter the Arabic version of the scope title for the same PDF.',
+                      'اكتب عنوان نطاق العمل بالعربية ليظهر في نفس الملف.'
+                    )}
+                  </small>
                 </label>
                 <label>
                   {t('consultant')}
@@ -1335,7 +1381,7 @@ export function QuotationWorkspace({
                 />
               ))}
             </div>
-            <details className="qw-details">
+            <details className="qw-details" data-section-tone="description">
               <summary>{t('scopeNotes')}</summary>
               <div className="qw-form-grid">
                 {(['included', 'excluded', 'notes'] as const).map((key) => (
@@ -1412,7 +1458,7 @@ export function QuotationWorkspace({
           </div>
           {documents.length > 0 && (
             <section className="qw-section">
-              <details className="qw-details">
+              <details className="qw-details" data-section-tone="history">
                 <summary>{t('documentHistory')}</summary>
                 <div className="qw-history">
                   {documents.map((doc) => (
@@ -1555,11 +1601,11 @@ export function QuotationWorkspace({
           </Button>
           <p className="qp-subtle">
             {l(
-              'Unpriced items and incomplete payment events must be completed before issue.',
-              'يجب استكمال البنود غير المسعرة ومواعيد الدفعات قبل إصدار العرض.'
+              'The PDF includes English and Arabic. Complete the item prices and payment events before issuing it.',
+              'يتضمن ملف PDF اللغتين العربية والإنجليزية. أكمل أسعار البنود ومواعيد الدفعات قبل إصداره.'
             )}
           </p>
-          <details className="qp-followup">
+          <details className="qp-followup" data-section-tone="history">
             <summary>{l('Sales follow-up', 'متابعة المبيعات')}</summary>
             <QuotationFollowup key={quotation.id} quotationId={quotation.id} />
           </details>

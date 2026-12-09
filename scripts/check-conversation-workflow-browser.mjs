@@ -25,11 +25,42 @@ try {
   );
   await fs.writeFile(
     path.join(root, 'auth.ts'),
-    'export const useAuth=()=>({accountId:"account",user:{id:"user-1"},canSendMessages:true});export const useCan=()=>true;'
+    'export const useAuth=()=>({accountId:"account",accountRole:"agent",profile:{id:"profile-1"},defaultCurrency:"QAR",user:{id:"user-1"},canSendMessages:true});export const useCan=()=>true;'
   );
   await fs.writeFile(
     path.join(root, 'db.ts'),
-    `const deal={id:'deal',contact_id:'contact',conversation_id:'chat',title:'Synthetic job',value:0,currency:'QAR',status:'open',stage:{name:'New Lead'},assignee:{full_name:'WRONG LEGACY OWNER'}};export function createClient(){return {from(table){let filters={};let builder=new Proxy({}, {get(_,key){if(key==='then'){const data=table==='profiles'?{full_name:filters.user_id==='user-2'?'Omar':'Aisha'}:table==='deals'?[deal]:[];window.dbReads=(window.dbReads||[]).concat([{table,filters}]);return Promise.resolve({data,error:null}).then.bind(Promise.resolve({data,error:null}));}return (...args)=>{if(key==='eq')filters[args[0]]=args[1];return builder}}});return builder;}};}`
+    `
+    const deal={id:'deal',contact_id:'contact',conversation_id:'chat',title:'Synthetic job',value:0,currency:'QAR',status:'open',stage:{name:'New Lead'},assignee:{full_name:'WRONG LEGACY OWNER'}};
+    const noDeal = new URLSearchParams(location.search).has('noDeal');
+    const db = {
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'user-1' } } } }) },
+      from(table) {
+        const filters = {};
+        let single = false;
+        const builder = new Proxy({}, { get(_, key) {
+          if (key === 'then') {
+            const rows = {
+              profiles: single ? { full_name: filters.user_id === 'user-2' ? 'Omar' : 'Aisha' } : [{ id: 'profile-1', full_name: 'Aisha' }],
+              contacts: [{ id: 'contact', name: 'Synthetic Customer' }],
+              deals: noDeal ? (window.insertedDeal ? [{ id: 'deal', ...window.insertedDeal }] : []) : [deal],
+              pipelines: { id: 'sales-pipeline', stages: [{ id: 'new-lead', name: 'New Lead', position: 0 }] },
+              conversations: null,
+            };
+            window.dbReads = (window.dbReads || []).concat([{ table, filters }]);
+            const result = Promise.resolve({ data: table in rows ? rows[table] : [], error: null });
+            return result.then.bind(result);
+          }
+          return (...args) => {
+            if (key === 'eq') filters[args[0]] = args[1];
+            if (key === 'maybeSingle') single = true;
+            if (key === 'insert' && table === 'deals') window.insertedDeal = args[0];
+            return builder;
+          };
+        } });
+        return builder;
+      },
+    };
+    export const createClient = () => db;`
   );
   await fs.writeFile(
     path.join(root, 'main.tsx'),
@@ -178,9 +209,44 @@ try {
         await p.close();
         cases++;
       }
+  const visit = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  visit.on('pageerror', (error) => errors.push(error.message));
+  await visit.route('**/api/**', (route) => {
+    assert.equal(route.request().method(), 'GET');
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/quotations') return route.fulfill({ json: [] });
+    if (path === '/api/jobs/appointments')
+      return route.fulfill({ json: { appointments: [], unscheduled: [] } });
+    return route.fulfill({
+      json: {
+        deal: { id: 'deal', title: 'New visit job' },
+        work: [],
+        quotations: [],
+        preparation: { people: [], defaultResponsibleId: '' },
+      },
+    });
+  });
+  const messages = JSON.parse(await fs.readFile('messages/en.json', 'utf8'));
+  const form = messages.Pipelines.form;
+  await visit.goto(server.resolvedUrls.local[0] + '?noDeal&mode=light');
+  await visit.getByRole('tab', { name: messages.Inbox.sidebar.salesTab }).click();
+  await visit.getByRole('button', { name: form.createDeal }).click();
+  const dealForm = visit.getByRole('dialog', { name: form.newDeal });
+  await dealForm.getByLabel(form.title, { exact: true }).fill('New visit job');
+  await dealForm.getByRole('button', { name: form.createDeal }).click();
+  const created = await visit.evaluate(() => window.insertedDeal);
+  assert.equal(created.contact_id, 'contact');
+  assert.equal(created.assigned_to, 'profile-1');
+  assert.equal(created.pipeline_id, 'sales-pipeline');
+  assert.equal(created.stage_id, 'new-lead');
+  await visit
+    .getByRole('button', { name: messages.Inbox.sales.requestVisit })
+    .click();
+  await visit.getByRole('heading', { name: messages.Jobs.newRequest }).waitFor();
+  await visit.close();
   assert.deepEqual(errors, []);
   console.log(
-    `${cases} workflow/ownership journeys passed: real status menu, lifecycle mapping, legacy reopen, assigned sales name, reassignment, unassignment and account-scoped lookup. No live writes.`
+    `${cases} workflow/ownership journeys passed, plus agent deal creation and visit preparation. No live writes.`
   );
 } finally {
   await browser?.close();

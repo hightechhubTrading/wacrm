@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { changeComponentKind } from '@/lib/quotations/company-presets';
 import { CataloguePicker } from './catalogue-picker';
+import { PriceListReference } from './price-list-reference';
 import {
   catalogueItem,
   cataloguePriceRows,
@@ -93,6 +94,11 @@ export function WorkspaceItems({
     children = items.filter((i) => i.parentItemId === selected?.id),
     product = products.find((p) => p.id === selected?.productId),
     profile = product ? productProfile(product) : undefined,
+    selectedOptions = selected
+      ? itemOptions[selected.id]?.selections
+      : undefined,
+    configuredFields =
+      profile?.fields.filter((field) => selectedOptions?.[field.key]) ?? [],
     totals = computeQuotationTotals(items),
     money = (n: number) =>
       new Intl.NumberFormat(ar ? 'ar-QA' : 'en-QA', {
@@ -204,11 +210,19 @@ export function WorkspaceItems({
         step="any"
         value={item[key] ?? ''}
         disabled={disabled}
-        onChange={(e) =>
-          patch(item.id, {
-            [key]: e.target.value === '' ? undefined : Number(e.target.value),
-          })
-        }
+        onChange={(e) => {
+          const value =
+            e.target.value === '' ? undefined : Number(e.target.value);
+          patch(
+            item.id,
+            key === 'discountValue'
+              ? {
+                  discountType: item.discountType ?? 'percent',
+                  discountValue: value,
+                }
+              : { [key]: value }
+          );
+        }}
       />
     </label>
   );
@@ -453,6 +467,11 @@ export function WorkspaceItems({
                     <label>
                       {l('Drawing / opening reference', 'مرجع المخطط / الفتحة')}
                       <Input
+                        aria-label={l(
+                          'Drawing / opening reference',
+                          'مرجع المخطط / الفتحة'
+                        )}
+                        aria-describedby="qp-drawing-hint"
                         value={itemOptions[selected.id]?.drawingReference ?? ''}
                         placeholder={l('e.g. W-01', 'مثال: W-01')}
                         disabled={disabled}
@@ -460,39 +479,69 @@ export function WorkspaceItems({
                           option('drawingReference', e.target.value)
                         }
                       />
-                    </label>
-                    {profile?.fields.map((f) => (
-                      <label key={f.key}>
-                        {ar ? f.ar : f.en}
-                        {f.options ? (
-                          <select
-                            aria-label={ar ? f.ar : f.en}
-                            disabled={disabled}
-                            value={
-                              itemOptions[selected.id]?.selections?.[f.key] ??
-                              ''
-                            }
-                            onChange={(e) => option(f.key, e.target.value)}
-                          >
-                            <option value="">{l('Select', 'اختر')}</option>
-                            {f.options.map((o) => (
-                              <option key={o} value={o}>
-                                {productOptionLabel(o, ar ? 'ar' : 'en')}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <Input
-                            disabled={disabled}
-                            value={
-                              itemOptions[selected.id]?.selections?.[f.key] ??
-                              ''
-                            }
-                            onChange={(e) => option(f.key, e.target.value)}
-                          />
+                      <small id="qp-drawing-hint" className="qp-subtle">
+                        {l(
+                          'Use the opening ID from the plan or site survey.',
+                          'اكتب رقم الفتحة من المخطط أو المعاينة.'
                         )}
-                      </label>
-                    ))}
+                      </small>
+                    </label>
+                    {profile?.fields.map((f) => {
+                      const hint =
+                        f.key === 'operation'
+                          ? l(
+                              'Choose how this unit will open and close.',
+                              'حدد طريقة فتح وإغلاق هذه الوحدة.'
+                            )
+                          : f.key === 'usedFor'
+                            ? l(
+                                'Name the room or opening this item serves.',
+                                'اذكر الغرفة أو الفتحة المخصصة لهذا البند.'
+                              )
+                            : undefined;
+                      const label = ar ? f.ar : f.en;
+                      const hintId = hint ? `qp-hint-${f.key}` : undefined;
+                      return (
+                        <label key={f.key}>
+                          {ar ? f.ar : f.en}
+                          {f.options ? (
+                            <select
+                              aria-label={label}
+                              aria-describedby={hintId}
+                              disabled={disabled}
+                              value={
+                                itemOptions[selected.id]?.selections?.[f.key] ??
+                                ''
+                              }
+                              onChange={(e) => option(f.key, e.target.value)}
+                            >
+                              <option value="">{l('Select', 'اختر')}</option>
+                              {f.options.map((o) => (
+                                <option key={o} value={o}>
+                                  {productOptionLabel(o, ar ? 'ar' : 'en')}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <Input
+                              aria-label={label}
+                              aria-describedby={hintId}
+                              disabled={disabled}
+                              value={
+                                itemOptions[selected.id]?.selections?.[f.key] ??
+                                ''
+                              }
+                              onChange={(e) => option(f.key, e.target.value)}
+                            />
+                          )}
+                          {hint && (
+                            <small id={hintId} className="qp-subtle">
+                              {hint}
+                            </small>
+                          )}
+                        </label>
+                      );
+                    })}
                   </div>
                   {itemOptions[selected.id]?.selections?.finish ===
                     'Custom' && (
@@ -698,7 +747,8 @@ export function WorkspaceItems({
                       )}
                     </p>
                   )}
-                  <details className="qp-secondary">
+                  {product && <PriceListReference product={product} />}
+                  <details className="qp-secondary" data-section-tone="pricing">
                     <summary>{t('itemDiscount')}</summary>
                     <div className="qp-field-grid">
                       <label>
@@ -881,19 +931,40 @@ export function WorkspaceItems({
                 </section>
                 <details
                   className="qp-editor-block qp-description"
+                  data-section-tone="description"
                   open={!selected.productId}
                 >
                   <summary>{l('Quotation description', 'وصف العرض')}</summary>
                   <p className="qp-subtle">
                     {l(
-                      'These details appear in the customer document.',
-                      'تظهر هذه التفاصيل في مستند العميل.'
+                      'The bilingual PDF uses the selected options. Add any project-specific technical notes below in English and Arabic as needed.',
+                      'يستخدم ملف PDF ثنائي اللغة الخيارات المحددة. أضف أدناه أي ملاحظات فنية خاصة بالمشروع باللغتين عند الحاجة.'
                     )}
                   </p>
+                  {configuredFields.length > 0 && (
+                    <dl className="qp-selected-facts">
+                      {configuredFields.map((f) => {
+                        const value = selectedOptions?.[f.key] ?? '';
+                        return (
+                          <div key={f.key}>
+                            <dt>{ar ? f.ar : f.en}</dt>
+                            <dd dir="auto">
+                              {f.key === 'finish' &&
+                              value === 'Custom' &&
+                              selectedOptions?.customFinish
+                                ? selectedOptions.customFinish
+                                : productOptionLabel(value, ar ? 'ar' : 'en')}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
                   <label>
-                    {l('Selected specification', 'المواصفات المختارة')}
+                    {l('Technical description', 'الوصف الفني')}
                     <textarea
                       rows={4}
+                      dir="auto"
                       value={selected.specification ?? ''}
                       disabled={disabled}
                       onChange={(e) =>
@@ -901,7 +972,7 @@ export function WorkspaceItems({
                       }
                     />
                   </label>
-                  <details className="qp-secondary">
+                  <details className="qp-secondary" data-section-tone="details">
                     <summary>
                       {l(
                         'Names, Arabic description & item reference',

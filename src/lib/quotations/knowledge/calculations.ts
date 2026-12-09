@@ -1,7 +1,8 @@
-import type {
-  KnowledgeRecord,
-  KnowledgeSnapshot,
-  QuotationKnowledge,
+import {
+  isInternalStartingPrice,
+  type KnowledgeRecord,
+  type KnowledgeSnapshot,
+  type QuotationKnowledge,
 } from './types';
 import type { QuotationItemToSave } from '../crud';
 import { validConfiguration } from './validation';
@@ -54,6 +55,8 @@ export function calculatePrice(
   item: QuotationItemToSave,
   options = { fifthSheet: false, manual: false }
 ) {
+  if (isInternalStartingPrice(r))
+    throw Error('Enter the final quotation price for this request manually.');
   if (!['price', 'grid', 'product'].includes(r.kind))
     throw Error('This source is not a selling-price rule.');
   const s = snapshot(r),

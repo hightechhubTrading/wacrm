@@ -426,6 +426,64 @@ try {
           }
           if (scenario === 'shutter' || scenario === 'mixed') {
             await configure(shutter, 138, 165, 390);
+            if (core.cataloguePriceList(shutter).length) {
+              const reference = page.locator('.qp-item-editor .qp-secondary').filter({
+                has: page.locator('summary').filter({
+                  hasText: l('Internal starting prices', 'أسعار استرشادية داخلية'),
+                }),
+              });
+              await reference.locator('summary').click();
+              assert.equal(await reference.locator('li bdi').first().textContent(), '350');
+              await reference.locator('summary').click();
+              const description = page.locator('.qp-description');
+              await description.locator('summary').first().click();
+              await description.getByText(
+                l('Motor with remote', 'محرك مع ريموت'),
+                { exact: true }
+              ).waitFor();
+              assert.ok(!(await description.locator('textarea').inputValue()).includes('Manual crank'));
+            }
+            const lineTotal = page.locator('.qp-line-total strong');
+            const undiscounted = await lineTotal.textContent();
+            const amount = 1.38 * 1.65 * 390;
+            const discounts = page.locator('.qp-secondary').filter({
+              has: page.locator('summary').filter({ hasText: t.itemDiscount }),
+            });
+            await discounts.locator('summary').click();
+            const discount = discounts.getByLabel(t.discount, { exact: true });
+            assert.equal(
+              await discounts.locator('select').inputValue(),
+              'percent'
+            );
+            await discount.fill('12.5');
+            assert.equal(
+              await lineTotal.textContent(),
+              new Intl.NumberFormat(locale === 'ar' ? 'ar-QA' : 'en-QA', {
+                style: 'currency',
+                currency: 'QAR',
+              }).format(amount * 0.875)
+            );
+            await discount.fill('');
+            assert.equal(await lineTotal.textContent(), undiscounted);
+            const orderDiscount = page.locator('.qw-order-discount');
+            await orderDiscount
+              .getByRole('button', { name: t.addDiscount })
+              .click();
+            await orderDiscount
+              .getByLabel(t.discount, { exact: true })
+              .fill('10');
+            const discountRow = page.locator('.qw-totals dl > div').filter({
+              has: page.locator('dt').filter({ hasText: t.discount }),
+            });
+            assert.equal(
+              await discountRow.locator('dd').textContent(),
+              '−' +
+                (amount * 0.1).toLocaleString(locale, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })
+            );
+            await orderDiscount.getByRole('button', { name: t.remove }).click();
             await add(motor, 'equipment', true);
             await page.locator('.qp-equipment-row').waitFor();
           }
@@ -671,6 +729,11 @@ try {
             'Editor disappeared after closing preview'
           );
           const html = htmlModule.buildQuotationHtml(current, current.items);
+          if (scenario !== 'garage' && process.argv.includes('--product-map')) {
+            assert.ok(html.includes('Motor with remote'));
+            assert.ok(html.includes('محرك مع ريموت'));
+            assert.ok(!html.includes('Manual crank'));
+          }
           await fs.writeFile(
             path.join(evidence, `${scenario}-quote.json`),
             JSON.stringify(current)

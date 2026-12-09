@@ -16,6 +16,7 @@ import { mobileApi, MobileApiError } from './mobile-api';
 import { useForeground } from './use-foreground';
 import { PdfPreview } from './attachment-viewer';
 import { quotationPdf } from './quotation-pdf';
+import { quotationPdfFilename } from '../../src/lib/quotations/pdf-filename';
 import type {
   MobileQuotation as Quote,
   MobileQuotationDetail as Detail,
@@ -350,11 +351,10 @@ function QuotationContent({
         setPreview(blob);
         return;
       }
-      const filename =
-        `${q?.reference ?? 'quotation'}-rev-${q?.revision ?? 0}.pdf`.replace(
-          /[\x00-\x1f\/\\]/g,
-          '_'
-        );
+      const filename = quotationPdfFilename({
+        ...q,
+        revision: document.revision,
+      });
       if (Capacitor.getPlatform() === 'android') {
         const encoded = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();

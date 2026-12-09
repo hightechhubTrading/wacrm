@@ -50,6 +50,65 @@ const items: QuotationItem[] = [
 ];
 
 describe('buildQuotationHtml', () => {
+  it('prints the selected shutter operation and pivot details in English and Arabic', () => {
+    const shutter = {
+      ...items[0],
+      description: 'Window Shutter 55',
+      descriptionAr: 'شتر نوافذ ٥٥',
+      specification:
+        'Aluminium slats.\nConfiguration choices: Manual crank | Motor with remote;\nBox: Angled | Square.\nCustom fixture note.',
+    };
+    const pivot = {
+      ...items[0],
+      id: 'pivot',
+      position: 1,
+      description: 'Pivot Door',
+      descriptionAr: 'باب بيفوت',
+      specification:
+        'Configuration choices: Leaves: Single | Double;\nLock: Standard | Smart.\nDecorative design on the exterior face only.\nSmart lock excluded from the documented base offer; separate availability/pricing is not recorded.',
+    };
+    const html = buildQuotationHtml(
+      {
+        ...quotation,
+        documentDetails: {
+          itemOptions: {
+            [shutter.id]: {
+              selections: { operation: 'Motor with remote', box: 'Square' },
+            },
+            [pivot.id]: {
+              selections: {
+                leaves: 'Single',
+                design: 'Plain',
+                lock: 'Smart',
+                thickness: '8 cm',
+              },
+            },
+          },
+        },
+      },
+      [shutter, pivot]
+    );
+    for (const chosen of [
+      'Motor with remote',
+      'محرك مع ريموت',
+      'مربع',
+      'سماكة الباب',
+      '٨ سم',
+      'ذكي',
+      'Custom fixture note.',
+    ])
+      expect(html).toContain(chosen);
+    for (const unchosen of [
+      'Manual crank',
+      'Angled',
+      'Single | Double',
+      'Standard | Smart',
+      'Decorative design on the exterior',
+      'Smart lock excluded',
+    ])
+      expect(html).not.toContain(unchosen);
+  });
+
   it('substitutes the reference and total into the template', () => {
     const html = buildQuotationHtml(quotation, items);
     expect(html).toContain('HT-26-RSD-015');

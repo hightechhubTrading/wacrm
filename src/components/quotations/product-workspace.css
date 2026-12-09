@@ -248,6 +248,41 @@
 .qp-secondary[open] > .qp-field-grid {
   margin-top: 14px;
 }
+details[data-section-tone='details'] {
+  --section-accent: var(--ui-info);
+}
+details[data-section-tone='description'] {
+  --section-accent: var(--ui-optional);
+}
+details[data-section-tone='pricing'] {
+  --section-accent: var(--ui-warning);
+}
+details[data-section-tone='history'] {
+  --section-accent: var(--ui-success);
+}
+details[data-section-tone] > summary {
+  width: auto;
+  padding: 0.55rem 0.7rem;
+  border-inline-start: 3px solid var(--section-accent);
+  background: color-mix(in srgb, var(--section-accent) 9%, var(--background));
+  color: var(--foreground);
+}
+.qp-selected-facts div,
+.qp-price-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding-block: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.qp-selected-facts dd,
+.qp-price-list bdi {
+  font-weight: 600;
+}
+.qp-price-list small {
+  display: block;
+}
 .qp-incomplete {
   color: var(--ui-warning);
   font-size: 0.73rem;

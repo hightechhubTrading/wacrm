@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useCan } from '@/hooks/use-can';
 import { useAuth } from '@/hooks/use-auth';
 import { CustomFieldGroupFields } from '@/components/custom-fields/custom-field-group-fields';
+import { DealForm } from '@/components/pipelines/deal-form';
 import { cn } from '@/lib/utils';
 import { sharedLocation } from '@/lib/inbox/shared-location';
 import type {
@@ -15,6 +16,7 @@ import type {
   ContactNote,
   Tag,
   Message,
+  PipelineStage,
 } from '@/types';
 import { DealSalesPanel } from './sales-workspace';
 import { ConversionStages } from '@/components/inbox/conversion-stages';
@@ -67,6 +69,7 @@ interface ContactSidebarProps {
   refreshToken?: number;
   /** Active conversation -- drives the CTWA lead-stage chips. */
   conversation?: Conversation | null;
+  initialSection?: 'overview' | 'sales';
 }
 
 export function ContactSidebar({
@@ -76,6 +79,7 @@ export function ContactSidebar({
   conversation,
   refreshToken,
   onPhotoChange,
+  initialSection = 'overview',
 }: ContactSidebarProps) {
   const tSidebar = useTranslations('Inbox.sidebar');
   const tDealStatus = useTranslations('Inbox.sales.dealStatuses');
@@ -115,7 +119,36 @@ export function ContactSidebar({
   }, [assignedUserId, accountId]);
   const canEdit = useCan('send-messages');
   const [salesDealId, setSalesDealId] = useState('');
-  const [section, setSection] = useState('overview');
+  const [section, setSection] = useState<string>(initialSection);
+  const [dealPipeline, setDealPipeline] = useState<{
+    id: string;
+    stages: PipelineStage[];
+  } | null>(null);
+  const [loadingDealPipeline, setLoadingDealPipeline] = useState(false);
+  const tDealForm = useTranslations('Pipelines.form');
+  const tSales = useTranslations('Inbox.sales');
+  async function openDealForm() {
+    if (!accountId || !canEdit || loadingDealPipeline) return;
+    setLoadingDealPipeline(true);
+    try {
+      const { data, error } = await createClient()
+        .from('pipelines')
+        .select('id, stages:pipeline_stages!inner(*)')
+        .eq('account_id', accountId)
+        .order('created_at')
+        .order('id')
+        .order('position', { referencedTable: 'stages' })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      if (data) setDealPipeline(data);
+      else toast.error(tSales('visitPipelineMissing'));
+    } catch {
+      toast.error(tSales('visitPipelineError'));
+    } finally {
+      setLoadingDealPipeline(false);
+    }
+  }
   const [copied, setCopied] = useState(false);
   const [copiedMapUrl, setCopiedMapUrl] = useState<string | null>(null);
   const mapCopyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,6 +159,7 @@ export function ContactSidebar({
     []
   );
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [dealsLoaded, setDealsLoaded] = useState(false);
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [newNote, setNewNote] = useState('');
@@ -138,9 +172,11 @@ export function ContactSidebar({
     if (loadedContact.current !== (contact?.id ?? null)) {
       loadedContact.current = contact?.id ?? null;
       setSalesDealId('');
-      setSection('overview');
+      setSection(initialSection);
+      setDealPipeline(null);
       setNewNote('');
       setDeals([]);
+      setDealsLoaded(false);
       setNotes([]);
       setTags([]);
     }
@@ -169,7 +205,10 @@ export function ContactSidebar({
     ]);
 
     if (sequence !== fetchSequence.current) return;
-    if (dealsRes.data) setDeals(dealsRes.data);
+    if (dealsRes.data) {
+      setDeals(dealsRes.data);
+      setDealsLoaded(true);
+    }
     if (notesRes.data) setNotes(notesRes.data);
     if (tagsRes.data) {
       const mapped = tagsRes.data
@@ -180,7 +219,7 @@ export function ContactSidebar({
         }));
       setTags(mapped);
     }
-  }, [contact, setSalesDealId, setSection, setNewNote]);
+  }, [contact, initialSection]);
 
   // Load on contact change, and whenever refreshToken bumps (a new
   // message just landed on this conversation — see prop doc above).
@@ -665,6 +704,28 @@ export function ContactSidebar({
                   selectedDealId={salesDealId}
                   onSelectDeal={setSalesDealId}
                 />
+                {canEdit && dealsLoaded && !deals.length && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={loadingDealPipeline}
+                    onClick={() => void openDealForm()}
+                  >
+                    {tDealForm('createDeal')}
+                  </Button>
+                )}
+                {canEdit && dealPipeline && (
+                  <DealForm
+                    open
+                    onOpenChange={(open) => {
+                      if (!open) setDealPipeline(null);
+                    }}
+                    pipelineId={dealPipeline.id}
+                    stages={dealPipeline.stages}
+                    defaultContactId={contact.id}
+                    onSaved={() => void fetchContactData()}
+                  />
+                )}
                 {!canEdit &&
                   deals.map((deal) => (
                     <details

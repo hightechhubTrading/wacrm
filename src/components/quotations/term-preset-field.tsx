@@ -75,14 +75,22 @@ export function TermPresetField({
         </Button>
       </div>
       {editing && (
-        <textarea
-          aria-label={`${label} — ${ar ? 'نص مخصص' : 'custom text'}`}
-          rows={3}
-          dir="auto"
-          value={value}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <>
+          <textarea
+            aria-label={`${label} — ${ar ? 'نص مخصص' : 'custom text'}`}
+            aria-describedby={`${id}-hint`}
+            rows={3}
+            dir="auto"
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <small id={`${id}-hint`} className="qp-subtle">
+            {ar
+              ? 'إذا كان النص مطلوباً باللغتين، اكتب كل لغة في سطر مستقل.'
+              : 'For bilingual terms, enter English and Arabic on separate lines.'}
+          </small>
+        </>
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import {
 } from '@/lib/mobile/quotations';
 import { mobileResponse, mobilePreflight } from '@/lib/mobile/conversation';
 import { supabaseAdmin } from '@/lib/quotations/admin-client';
+import { quotationPdfFilename } from '@/lib/quotations/pdf-filename';
 export const OPTIONS = mobilePreflight;
 export async function GET(
   request: Request,
@@ -35,12 +36,24 @@ export async function GET(
     const bytes = await data.arrayBuffer();
     if (Buffer.from(bytes, 0, 5).toString() !== '%PDF-')
       return fail(422, 'This document is not a valid PDF');
+    const quotation = access.quotation;
+    const filename = quotationPdfFilename({
+      reference: quotation.reference,
+      clientCompany: quotation.client_company,
+      clientName: quotation.client_name,
+      projectName: quotation.project_name,
+      revision: document.revision,
+    });
+    const fallback = quotationPdfFilename({
+      reference: quotation.reference?.replace(/[^\x20-\x7E]/g, ''),
+      revision: document.revision,
+    });
     return mobileResponse(
       request,
       new Response(bytes, {
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': 'inline; filename="quotation.pdf"',
+          'Content-Disposition': `inline; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
         },
       })
     );

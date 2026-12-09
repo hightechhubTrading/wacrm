@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   KNOWLEDGE_KINDS,
+  isInternalStartingPrice,
   type KnowledgeRecord,
 } from '@/lib/quotations/knowledge/types';
 import {
@@ -223,7 +224,7 @@ export function SourceBrowser({
               >
                 {ar ? 'التفاصيل' : 'Details'}
               </Button>
-              {onSelect && (
+              {onSelect && !isInternalStartingPrice(r) && (
                 <Button
                   type="button"
                   size="sm"
@@ -302,9 +303,13 @@ export function SourceBrowser({
           {selected.review_status === 'approved' &&
             !sourceReadyToApply(selected) && (
               <p className="rounded border p-3 text-sm">
-                {ar
-                  ? 'القيمة موثقة. التطبيق الآلي يحتاج إعداد عمود السعر أو الوحدة أو التحويل والتكلفة حسب نوع السجل.'
-                  : 'The recorded value is documented. Automatic application still needs its price column, unit, conversion or cost settings, depending on the record.'}
+                {isInternalStartingPrice(selected)
+                  ? ar
+                    ? 'سعر استرشادي داخلي. أدخل السعر النهائي يدوياً حسب طلب العميل.'
+                    : 'Internal starting price. Enter the final rate manually for the customer’s request.'
+                  : ar
+                    ? 'القيمة موثقة. التطبيق الآلي يحتاج إعداد عمود السعر أو الوحدة أو التحويل والتكلفة حسب نوع السجل.'
+                    : 'The recorded value is documented. Automatic application still needs its price column, unit, conversion or cost settings, depending on the record.'}
               </p>
             )}
           <dl className="space-y-2">
