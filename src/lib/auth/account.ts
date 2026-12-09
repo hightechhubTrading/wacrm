@@ -12,7 +12,7 @@
 //
 // Calling convention
 // ------------------
-// API routes don't need to redo `supabase.auth.getUser()` — they
+// API routes don't need their own auth check — they
 // receive a fully-loaded context from `requireRole`:
 //
 //   try {
@@ -134,11 +134,10 @@ export function getCurrentAccount(): Promise<AccountContext> {
 async function resolveCurrentAccount(): Promise<AccountContext> {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-    error: userErr,
-  } = await supabase.auth.getUser();
-  if (userErr || !user) {
+  // Signature-checked locally; see the note in src/middleware.ts.
+  const { data: auth, error: authErr } = await supabase.auth.getClaims();
+  const userId = auth?.claims.sub;
+  if (authErr || !userId) {
     throw new UnauthorizedError();
   }
 
@@ -150,7 +149,7 @@ async function resolveCurrentAccount(): Promise<AccountContext> {
   }
   if (
     !data ||
-    data.user_id !== user.id ||
+    data.user_id !== userId ||
     !data.account_id ||
     !data.account_role
   ) {
@@ -176,7 +175,7 @@ async function resolveCurrentAccount(): Promise<AccountContext> {
 
   return {
     supabase,
-    userId: user.id,
+    userId,
     accountId: data.account_id,
     role: data.account_role,
     account: { id: account.id, name: account.name },

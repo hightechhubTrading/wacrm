@@ -27,11 +27,13 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() verifies the JWT signature locally (the project signs with
+  // ES256), so this costs no Auth round-trip. A revoked session stays valid
+  // until its access token expires; RLS and account_profile still apply.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
-  // getUser() transparently refreshes an expired access token, which
+  // getClaims() transparently refreshes an expired access token, which
   // ROTATES the refresh token and writes the new cookies onto
   // `supabaseResponse` via setAll() above. Any response we return in
   // place of `supabaseResponse` (every redirect / JSON branch below)

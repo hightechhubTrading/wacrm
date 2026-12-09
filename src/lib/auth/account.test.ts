@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Account context uses fresh getUser plus an invoker-RLS SQL snapshot. It must
+// Account context uses locally verified JWT claims plus an invoker-RLS SQL snapshot. It must
 // not depend on a PostgREST embedded FK relationship (regression #294).
 function makeClient(opts: {
   user: { id: string } | null;
@@ -20,11 +20,11 @@ function makeClient(opts: {
       error: profile?.error || account?.error || null,
     };
   });
-  const getUser = vi.fn(async () => ({
-    data: { user: opts.user },
+  const getClaims = vi.fn(async () => ({
+    data: opts.user ? { claims: { sub: opts.user.id } } : null,
     error: opts.userErr ?? null,
   }));
-  return { rpc, getUser, client: { auth: { getUser }, rpc } };
+  return { rpc, getClaims, client: { auth: { getClaims }, rpc } };
 }
 
 const createClient = vi.fn();
@@ -44,8 +44,8 @@ afterEach(() => {
 });
 
 describe('getCurrentAccount', () => {
-  it('resolves context with fresh user validation and one RLS snapshot', async () => {
-    const { client, rpc, getUser } = makeClient({
+  it('resolves context from verified claims and one RLS snapshot', async () => {
+    const { client, rpc, getClaims } = makeClient({
       user: { id: 'user-1' },
       byTable: {
         profiles: {
@@ -66,9 +66,9 @@ describe('getCurrentAccount', () => {
       account: { id: 'acct-1', name: 'Acme' },
     });
 
-    expect(getUser).toHaveBeenCalledOnce();
+    expect(getClaims).toHaveBeenCalledOnce();
     expect(rpc).toHaveBeenCalledExactlyOnceWith('account_profile');
-    expect(getUser.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(getClaims.mock.invocationCallOrder[0]).toBeLessThan(
       rpc.mock.invocationCallOrder[0]
     );
   });
