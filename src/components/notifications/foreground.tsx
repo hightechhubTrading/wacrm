@@ -125,7 +125,13 @@ export function NotificationForeground() {
       )
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          // Only customer messages notify; this skips agent/bot traffic server-side.
+          filter: 'sender_type=eq.customer',
+        },
         (payload) => {
           const row = payload.new as {
             id: string;

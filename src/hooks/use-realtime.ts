@@ -18,6 +18,16 @@ interface UseRealtimeOptions {
   onReconnect?: () => void;
   /** e.g. `account_id=eq.<id>`: Realtime then RLS-checks only matching rows. */
   conversationFilter?: string;
+  /**
+   * Filter for the messages table, e.g. `conversation_id=eq.<id>` (messages has
+   * no account_id). `null` skips the messages subscription entirely; leaving it
+   * undefined keeps the legacy unfiltered subscription.
+   */
+  messageFilter?: string | null;
+  /** Set false for a messages-only channel. */
+  conversations?: boolean;
+  /** Fires on every transition to SUBSCRIBED, including the first. */
+  onSubscribed?: () => void;
   enabled?: boolean;
 }
 
@@ -27,6 +37,9 @@ export function useRealtime({
   onConversationEvent,
   onReconnect,
   conversationFilter,
+  messageFilter,
+  conversations = true,
+  onSubscribed,
   enabled = true,
 }: UseRealtimeOptions) {
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -46,7 +59,9 @@ export function useRealtime({
   const onReconnectRef = useRef(onReconnect);
   const onMessageRef = useRef(onMessageEvent);
   const onConversationRef = useRef(onConversationEvent);
+  const onSubscribedRef = useRef(onSubscribed);
   useEffect(() => {
+    onSubscribedRef.current = onSubscribed;
     onReconnectRef.current = onReconnect;
     onMessageRef.current = onMessageEvent;
     onConversationRef.current = onConversationEvent;
@@ -60,11 +75,16 @@ export function useRealtime({
     let hasConnected = attempt > 0;
     let disposed = false;
     let connected = false;
-    const channel = supabase
-      .channel(channelName)
-      .on(
+    let builder = supabase.channel(channelName);
+    if (messageFilter !== null) {
+      builder = builder.on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages' },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'messages',
+          ...(messageFilter ? { filter: messageFilter } : {}),
+        },
         (payload) => {
           onMessageRef.current?.({
             eventType: payload.eventType as RealtimeEvent<Message>['eventType'],
@@ -72,8 +92,10 @@ export function useRealtime({
             old: payload.old as Partial<Message>,
           });
         }
-      )
-      .on(
+      );
+    }
+    if (conversations) {
+      builder = builder.on(
         'postgres_changes',
         {
           event: '*',
@@ -89,18 +111,20 @@ export function useRealtime({
             old: payload.old as Partial<Conversation>,
           });
         }
-      )
-      .subscribe((status) => {
-        if (disposed) return;
-        const next = status === 'SUBSCRIBED';
-        if (next && !connected) {
-          if (hasConnected) onReconnectRef.current?.();
-          hasConnected = true;
-          setLastConnectedAt(Date.now());
-        }
-        connected = next;
-        setIsConnected(next);
-      });
+      );
+    }
+    const channel = builder.subscribe((status) => {
+      if (disposed) return;
+      const next = status === 'SUBSCRIBED';
+      if (next && !connected) {
+        if (hasConnected) onReconnectRef.current?.();
+        onSubscribedRef.current?.();
+        hasConnected = true;
+        setLastConnectedAt(Date.now());
+      }
+      connected = next;
+      setIsConnected(next);
+    });
 
     channelRef.current = channel;
 
@@ -110,7 +134,14 @@ export function useRealtime({
       channelRef.current = null;
       setIsConnected(false);
     };
-  }, [channelName, conversationFilter, enabled, attempt]);
+  }, [
+    channelName,
+    conversationFilter,
+    messageFilter,
+    conversations,
+    enabled,
+    attempt,
+  ]);
 
   const unsubscribe = useCallback(() => {
     if (channelRef.current) {

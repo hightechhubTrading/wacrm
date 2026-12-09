@@ -64,6 +64,8 @@ interface ConversationListProps {
    * or the tab was throttled. Optional so existing callers keep working.
    */
   resyncToken?: number;
+  /** Bumped by realtime activity: refresh page 1 only. */
+  listRefreshToken?: number;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
@@ -86,6 +88,7 @@ export function ConversationList({
   conversations,
   onConversationsLoaded,
   resyncToken = 0,
+  listRefreshToken = 0,
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
   const locale = useLocale();
@@ -171,7 +174,8 @@ export function ConversationList({
       agent: selectedAgentId,
     },
     resyncToken + retry,
-    onConversationsLoaded
+    onConversationsLoaded,
+    listRefreshToken
   );
   const loading = remote.loading;
   const fetchError = remote.error;

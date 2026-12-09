@@ -35,6 +35,7 @@ import type {
   ConversationStatus,
 } from '@/types';
 import { useRealtime } from '@/hooks/use-realtime';
+import { conversationMembershipChanged } from '@/lib/inbox/list-pages';
 import { ConversationList } from '@/components/inbox/conversation-list';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { WifiOff } from 'lucide-react';
@@ -176,6 +177,11 @@ function InboxPageInner() {
    */
   const [resyncToken, setResyncToken] = useState(0);
   const [listRefreshToken, setListRefreshToken] = useState(0);
+  // Full list reload (every loaded page): a conversation moved between views.
+  const [listFullRefreshToken, setListFullRefreshToken] = useState(0);
+  // Catch-up for the open thread's own message channel; kept apart from
+  // resyncToken so opening a chat never reloads the conversation list.
+  const [threadSyncToken, setThreadSyncToken] = useState(0);
   // Known rows are patched in place from realtime payloads; the server list
   // (order, view membership, counts) is reconciled at most once per window
   // instead of once per message/status event.
@@ -239,10 +245,16 @@ function InboxPageInner() {
    * realtime channel). The ref is kept in sync via the effect below.
    */
   const knownConvIdsRef = useRef<Set<string>>(new Set());
+  const knownConvRowsRef = useRef<Map<string, Conversation>>(new Map());
   useEffect(() => {
     const next = new Set<string>();
-    for (const c of conversations) next.add(c.id);
+    const rows = new Map<string, Conversation>();
+    for (const c of conversations) {
+      next.add(c.id);
+      rows.set(c.id, c);
+    }
     knownConvIdsRef.current = next;
+    knownConvRowsRef.current = rows;
   }, [conversations]);
 
   // Check WhatsApp connection status on mount
@@ -351,11 +363,13 @@ function InboxPageInner() {
       old: Partial<Conversation>;
     }) => {
       const conv = event.new;
-      if (
-        event.eventType === 'UPDATE' &&
-        knownConvIdsRef.current.has(conv.id)
-      ) {
-        scheduleListRefresh();
+      const previousRow = knownConvRowsRef.current.get(conv.id);
+      if (event.eventType === 'UPDATE' && previousRow) {
+        // Moving between views/assignees also changes rows on later pages,
+        // so re-read them all; ordinary activity re-reads page 1 only.
+        if (conversationMembershipChanged(previousRow, conv))
+          setListFullRefreshToken((value) => value + 1);
+        else scheduleListRefresh();
       } else {
         // A conversation not in the loaded list may belong in it now.
         setListRefreshToken((value) => value + 1);
@@ -393,14 +407,29 @@ function InboxPageInner() {
     [activeConversation, scheduleListRefresh]
   );
 
-  // Reconcile list/history directly when the realtime subscription reconnects.
+  // Account-scoped conversation updates drive the list. Message events are
+  // not account-filterable (no account_id column), so they come from a
+  // second channel limited to the open conversation.
   const { isConnected, lastConnectedAt, retryConnection } = useRealtime({
-    channelName: 'inbox-realtime',
-    onMessageEvent: handleMessageEvent,
+    channelName: 'inbox-conversations',
     onConversationEvent: handleConversationEvent,
     onReconnect: () => setResyncToken((value) => value + 1),
     conversationFilter: accountId ? `account_id=eq.${accountId}` : undefined,
+    messageFilter: null,
     enabled: !!accountId,
+  });
+  const activeConversationId = activeConversation?.id ?? null;
+  useRealtime({
+    channelName: `inbox-thread:${activeConversationId}`,
+    onMessageEvent: handleMessageEvent,
+    // Re-read recent messages once subscribed: closes the gap between the
+    // thread's first fetch and this channel going live, and after reconnects.
+    onSubscribed: () => setThreadSyncToken((value) => value + 1),
+    conversations: false,
+    messageFilter: activeConversationId
+      ? `conversation_id=eq.${activeConversationId}`
+      : null,
+    enabled: !!activeConversationId,
   });
 
   /**
@@ -735,7 +764,8 @@ function InboxPageInner() {
             onOpenMessage={handleOpenMessage}
             conversations={conversations}
             onConversationsLoaded={handleConversationsLoaded}
-            resyncToken={resyncToken + listRefreshToken}
+            resyncToken={resyncToken + listFullRefreshToken}
+            listRefreshToken={listRefreshToken}
           />
         </div>
 
@@ -774,7 +804,7 @@ function InboxPageInner() {
             onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
             onBack={handleCloseConversation}
-            resyncToken={resyncToken}
+            resyncToken={resyncToken + threadSyncToken}
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}

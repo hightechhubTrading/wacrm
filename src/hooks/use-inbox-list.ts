@@ -26,8 +26,11 @@ export function useInboxList(
     company: string | null;
     agent: string | null;
   },
+  /** Full reload: every loaded page is re-read (reconnect, focus, manual, retry). */
   reloadToken: number,
-  onLoaded: (rows: Conversation[]) => void
+  onLoaded: (rows: Conversation[]) => void,
+  /** Light reload: page 1 only; later pages are kept (realtime activity). */
+  lightToken = 0
 ) {
   const { accountId, user, accountRole } = useAuth();
   const scope = `${accountId}:${user?.id}:${accountRole}`;
@@ -44,6 +47,7 @@ export function useInboxList(
     revision: '',
     pages: [] as Page[],
     stale: [] as Page[],
+    full: 0,
     sales: null as Record<string, number> | null,
     salesAt: 0,
   });
@@ -62,7 +66,7 @@ export function useInboxList(
   useEffect(() => {
     if (!accountId || !user?.id) return;
     const controller = new AbortController();
-    const revision = `${reloadToken}:${refresh}`;
+    const revision = `${reloadToken}:${lightToken}:${refresh}`;
     const prior = cache.current;
     const priorQuery = prior.key
       ? (JSON.parse(prior.key)[1] as typeof query)
@@ -85,12 +89,15 @@ export function useInboxList(
             key,
             revision,
             pages: [] as Page[],
+            full: reloadToken,
             // An interrupted refresh has no pages yet; carry its stale set on.
-            stale: refreshing
-              ? prior.pages.length
-                ? prior.pages.slice(1)
-                : prior.stale
-              : [],
+            // A full reload (new reloadToken) re-reads every page instead.
+            stale:
+              refreshing && prior.full === reloadToken
+                ? prior.pages.length
+                  ? prior.pages.slice(1)
+                  : prior.stale
+                : [],
             sales: keepSales ? prior.sales : null,
             salesAt: keepSales ? prior.salesAt : 0,
           };
@@ -209,7 +216,16 @@ export function useInboxList(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, pages, reloadToken, refresh, accountId, user?.id, accountRole]);
+  }, [
+    key,
+    pages,
+    reloadToken,
+    lightToken,
+    refresh,
+    accountId,
+    user?.id,
+    accountRole,
+  ]);
   useEffect(() => {
     const update = () => {
       if (document.visibilityState === 'visible')
