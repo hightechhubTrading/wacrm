@@ -10,14 +10,13 @@ import { describe, expect, it, vi } from 'vitest';
 // works too, since the inner arrow isn't invoked until call time — but
 // vi.hoisted() is the more robust, self-documenting fix and used
 // throughout.)
-const { upload, getPublicUrl, screenshotPdf } = vi.hoisted(() => ({
+const { upload, screenshotPdf } = vi.hoisted(() => ({
   upload: vi.fn().mockResolvedValue({ error: null }),
-  getPublicUrl: vi.fn().mockReturnValue({ data: { publicUrl: 'https://x/quotation-pdfs/q-1/rev-0.pdf' } }),
   screenshotPdf: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 fake')),
 }));
 
 vi.mock('./admin-client', () => ({
-  supabaseAdmin: () => ({ storage: { from: () => ({ upload, getPublicUrl }) } }),
+  supabaseAdmin: () => ({ storage: { from: () => ({ upload }) } }),
 }));
 
 vi.mock('./render', () => ({ renderHtmlToPdf: screenshotPdf }));
@@ -31,17 +30,13 @@ const quotation = { id: 'q-1', revision: 0 } as Quotation;
 const items: QuotationItem[] = [];
 
 describe('generateQuotationPdf', () => {
-  it('uploads to the quotation-scoped path with no caching and returns a cache-busted public URL', async () => {
+  it('uploads to the quotation-scoped path with no caching and returns an authenticated download route', async () => {
     const result = await generateQuotationPdf(quotation, items);
     expect(upload).toHaveBeenCalledWith(
       'q-1/rev-0.pdf',
       expect.any(Buffer),
       expect.objectContaining({ contentType: 'application/pdf', cacheControl: '0' }),
     );
-    // storagePath is fixed per revision, so a regenerate re-uploads to the
-    // SAME url every time -- the query-string cache-buster is what forces
-    // a fresh fetch instead of the browser (or an intermediate proxy)
-    // reusing whatever it already has cached for that exact url.
-    expect(result.publicUrl).toMatch(/^https:\/\/x\/quotation-pdfs\/q-1\/rev-0\.pdf\?v=\d+$/);
+    expect(result.pdfUrl).toBe('/api/quotations/pdf/q-1/rev-0.pdf');
   });
 });

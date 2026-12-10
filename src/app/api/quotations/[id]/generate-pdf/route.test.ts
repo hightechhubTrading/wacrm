@@ -92,7 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.generateQuotationPdf.mockResolvedValue({
     storagePath: 'q-1/rev-1.pdf',
-    publicUrl: 'https://cdn.test/q-1/rev-1.pdf',
+    pdfUrl: '/api/quotations/pdf/q-1/rev-1.pdf',
   });
 });
 
@@ -128,7 +128,7 @@ describe('POST /api/quotations/[id]/generate-pdf', () => {
     );
     expect(res.status).toBe(200);
     expect(body.storagePath).toBe('q-1/rev-1.pdf');
-    expect(body.publicUrl).toBe('https://cdn.test/q-1/rev-1.pdf');
+    expect(body.pdfUrl).toBe('/api/quotations/pdf/q-1/rev-1.pdf');
   });
 
   it('blocks issuing draft quotations with unstructured or unspecified payment events', async () => {

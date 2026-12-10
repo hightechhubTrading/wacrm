@@ -294,7 +294,9 @@ async function pauseAiAutoReplyForConversation(
 export async function sendMessageToConversation(
   db: SupabaseClient,
   accountId: string,
-  params: SendMessageParams
+  params: SendMessageParams,
+  // Private attachments use a temporary transport URL and a stable CRM URL.
+  transportMediaUrl?: string
 ): Promise<SendMessageResult> {
   const {
     conversationId,
@@ -442,7 +444,7 @@ export async function sendMessageToConversation(
         accessToken,
         to: phone,
         kind: messageType as MediaKind,
-        link: mediaUrl!,
+        link: transportMediaUrl ?? mediaUrl!,
         caption: contentText || undefined,
         filename: filename || undefined,
         contextMessageId,

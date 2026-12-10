@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import type { Message, MessageReaction } from "@/types";
+import { quotationAttachmentPath, quotationPdfUrl } from '@/lib/quotations/document-path';
 import {
   Clock,
   Check,
@@ -250,7 +251,7 @@ function MessageContent({
         </div>
       );
 
-    case "document":
+    case "document": {
       if (!message.media_url) {
         return (
           <MediaUnavailable
@@ -259,9 +260,10 @@ function MessageContent({
           />
         );
       }
+      const quotationPath = quotationAttachmentPath(message.media_url);
       return (
         <a
-          href={message.media_url}
+          href={quotationPath ? quotationPdfUrl(quotationPath) : message.media_url}
           target="_blank"
           rel="noopener noreferrer"
           className="bg-muted/50 hover:bg-muted flex items-center gap-2 rounded-lg px-3 py-2 text-sm"
@@ -272,6 +274,7 @@ function MessageContent({
           </span>
         </a>
       );
+    }
 
     case "template":
       return (

@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { ExternalLink, FileText, Loader2, Send } from 'lucide-react';
 
 import type { Quotation } from '@/lib/quotations/types';
-import { createClient } from '@/lib/supabase/client';
+import { quotationPdfUrl } from '@/lib/quotations/document-path';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -23,25 +23,7 @@ export function QuotationActions({
   onGenerated: (q: Quotation) => void;
 }) {
   const [busy, setBusy] = useState<'pdf' | 'send' | null>(null);
-  // Set only right after a successful generate — the response's own
-  // publicUrl is server-cache-busted (see generateQuotationPdf) and is
-  // guaranteed fresh for THIS generation, unlike the derived url below.
-  const [freshPdfUrl, setFreshPdfUrl] = useState<string | null>(null);
-
-  // Fallback for "opened a quotation that already had a PDF" (no
-  // generate/regenerate needed in this session to see the link) — pure
-  // string construction via getPublicUrl(), no network call. NOT used
-  // right after a regenerate: storagePath is fixed per revision, so this
-  // derived value doesn't change between a stale and a fresh PDF at the
-  // same path, and would happily hand back a browser-cached url. Prefer
-  // freshPdfUrl whenever it's set.
-  const derivedPdfUrl = useMemo(() => {
-    if (!quotation.pdfStoragePath) return null;
-    return createClient().storage.from('quotation-pdfs').getPublicUrl(quotation.pdfStoragePath).data
-      .publicUrl;
-  }, [quotation.pdfStoragePath]);
-
-  const pdfUrl = freshPdfUrl ?? derivedPdfUrl;
+  const pdfUrl = quotation.pdfStoragePath ? quotationPdfUrl(quotation.pdfStoragePath) : null;
 
   async function generatePdf() {
     setBusy('pdf');
@@ -52,9 +34,8 @@ export function QuotationActions({
         toast.error(body.error ?? `Failed to generate PDF (${res.status})`);
         return;
       }
-      const { storagePath, revision, publicUrl } = await res.json();
+      const { storagePath, revision } = await res.json();
       onGenerated({ ...quotation, pdfStoragePath: storagePath, revision });
-      setFreshPdfUrl(publicUrl);
       toast.success('PDF generated');
     } catch {
       toast.error('Failed to generate PDF — check your connection and try again.');

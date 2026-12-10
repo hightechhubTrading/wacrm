@@ -1,6 +1,8 @@
 import { createRequestClient } from '@/lib/supabase/request';
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { readPhotoArchive } from '@/lib/whatsapp/photo-archive';
+import { quotationAttachmentPath } from '@/lib/quotations/document-path';
 
 const limit = 16 * 1024 * 1024;
 const origin = 'https://localhost';
@@ -59,7 +61,7 @@ export async function GET(
     // A retained message ID never bypasses current conversation RLS.
     const { data: message, error: messageError } = await db
       .from('messages')
-      .select('media_url,content_type')
+      .select('id,conversation_id,media_url,content_type')
       .eq('id', messageId)
       .maybeSingle();
     if (
@@ -68,12 +70,35 @@ export async function GET(
       !['image', 'document', 'audio'].includes(message.content_type)
     )
       return fail('Attachment unavailable', 404);
+    const quotationPath = quotationAttachmentPath(message.media_url);
+    if (message.content_type === 'document' && quotationPath) {
+      const { data, error } = await db.storage.from('quotation-pdfs').download(quotationPath);
+      if (error || !data) return fail('Attachment unavailable', 404);
+      if (data.size > limit) return fail('Attachment exceeds the 16 MB viewing limit', 413);
+      return reply(request, new Response(data, {
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'attachment',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        },
+      }));
+    }
     let buffer: Buffer;
     let contentType: string;
     const meta = /^\/api\/whatsapp\/media\/(\d{1,128})$/.exec(
       message.media_url
     );
     if (meta) {
+      if (message.content_type === 'image') {
+        const { photo } = await readPhotoArchive(message, profile.account_id, meta[1]);
+        if (photo) return reply(request, new Response(photo, {
+          headers: {
+            'Content-Type': photo.type,
+            'Content-Disposition': 'attachment',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+          },
+        }));
+      }
       const { data: config, error: configError } = await db
         .from('whatsapp_config')
         .select('access_token')
@@ -97,7 +122,7 @@ export async function GET(
         url.origin !== new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin ||
         url.username ||
         url.password ||
-        !/^\/storage\/v1\/object\/public\/(chat-media|flow-media|ai-media|quotation-pdfs)\/.+/.test(
+        !/^\/storage\/v1\/object\/public\/(chat-media|flow-media|ai-media)\/.+/.test(
           url.pathname
         )
       )

@@ -5,6 +5,8 @@ import { generateQuotationPdf } from '@/lib/quotations/pdf';
 import { mapQuotationRow, mapQuotationItemRow } from '@/lib/quotations/types';
 import { draftFromQuotation, validateDraft } from '@/lib/quotations/workspace';
 import { supabaseAdmin } from '@/lib/quotations/admin-client';
+import { quotationPdfUrl } from '@/lib/quotations/document-path';
+import { DOCUMENT_LAYOUT_VERSION } from '@/lib/quotations/document-layout';
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -72,21 +74,24 @@ export async function POST(
       return NextResponse.json({ error: sourceError }, { status: 400 });
     const { data: existing } = await ctx.supabase
       .from('quotation_documents')
-      .select('id,storage_path,revision')
+      .select('id,storage_path,revision,snapshot,sent_at,send_state')
       .eq('quotation_id', id)
       .eq('workspace_version', q.workspaceVersion)
       .neq('send_state', 'legacy')
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (existing)
+    if (existing && (
+      q.status !== 'draft' ||
+      existing.send_state !== 'ready' ||
+      existing.sent_at ||
+      existing.snapshot?.pdfLayoutVersion === DOCUMENT_LAYOUT_VERSION
+    ))
       return NextResponse.json({
         documentId: existing.id,
         storagePath: existing.storage_path,
         revision: existing.revision,
-        publicUrl: ctx.supabase.storage
-          .from('quotation-pdfs')
-          .getPublicUrl(existing.storage_path).data.publicUrl,
+        pdfUrl: quotationPdfUrl(existing.storage_path),
       });
     const documentId = crypto.randomUUID();
     const generated = await generateQuotationPdf(
@@ -99,7 +104,7 @@ export async function POST(
       p_version: q.workspaceVersion,
       p_document_id: documentId,
       p_path: generated.storagePath,
-      p_snapshot: q,
+      p_snapshot: { ...q, pdfLayoutVersion: DOCUMENT_LAYOUT_VERSION },
     });
     if (error) {
       await supabaseAdmin()

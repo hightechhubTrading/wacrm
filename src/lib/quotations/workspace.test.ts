@@ -154,7 +154,7 @@ describe('quotation workspace', () => {
     expect(html).toContain('50 %');
     expect(html).toContain('Steel');
     expect(html).toContain('Within 30 days of approval');
-    expect(html).toContain('Prepared by Nader');
+    expect(html).toContain('Prepared by · إعداد Nader');
     expect(html).not.toContain('<script>');
     expect(html.replace(/<[^>]*>/g, '')).toContain('Discount · الخصم−20');
   });

@@ -107,8 +107,8 @@ beforeEach(() => {
       from: query,
       storage: {
         from: () => ({
-          getPublicUrl: () => ({
-            data: { publicUrl: 'https://fixture.test/' + path },
+          createSignedUrl: async () => ({
+            data: { signedUrl: 'https://fixture.test/' + path + '?token=fixture' },
           }),
         }),
       },
@@ -137,6 +137,8 @@ it('reuses the current document claim and records acceptance after sending', asy
     messageType: 'document',
     filename: 'HT-TEST-rev-2.pdf',
   });
+  expect(h.send.mock.calls[0][2].mediaUrl).toBe('/api/quotations/pdf/' + path);
+  expect(h.send.mock.calls[0][3]).toBe('https://fixture.test/' + path + '?token=fixture');
   expect(h.rpc).toHaveBeenCalledWith('complete_quotation_send', {
     p_document_id: doc,
     p_message_id: 'message-a',

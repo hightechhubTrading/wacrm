@@ -5,6 +5,8 @@ const h = vi.hoisted(() => ({
   download: vi.fn(),
   decrypt: vi.fn(),
   fetch: vi.fn(),
+  downloadQuotation: vi.fn(),
+  readArchive: vi.fn(),
   authenticated: true,
   profile: true,
   visible: true,
@@ -20,6 +22,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   downloadMedia: h.download,
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: h.decrypt }));
+vi.mock('@/lib/whatsapp/photo-archive', () => ({ readPhotoArchive: h.readArchive }));
 import { GET, OPTIONS } from './route';
 const id = '12345678-1234-1234-1234-123456789abc';
 function request(
@@ -34,6 +37,7 @@ const read = (r = request(), messageId = id) =>
   GET(r, { params: Promise.resolve({ messageId }) });
 beforeEach(() => {
   vi.resetAllMocks();
+  h.readArchive.mockResolvedValue({ photo: null, pending: false });
   h.authenticated = true;
   h.profile = true;
   h.visible = true;
@@ -58,7 +62,7 @@ beforeEach(() => {
             }
           : {
               data: h.visible
-                ? { media_url: h.source, content_type: h.kind }
+                ? { id, conversation_id: 'conversation-a', media_url: h.source, content_type: h.kind }
                 : null,
               error: h.queryError ? {} : null,
             },
@@ -77,6 +81,7 @@ beforeEach(() => {
       }),
     },
     from: h.from,
+    storage: { from: () => ({ download: h.downloadQuotation }) },
   });
   h.decrypt.mockReturnValue('provider-token');
   h.media.mockResolvedValue({
@@ -132,8 +137,20 @@ describe('mobile attachment access', () => {
       expect(h.from).not.toHaveBeenCalledWith('whatsapp_config');
       expect(h.decrypt).not.toHaveBeenCalled();
       expect(h.fetch).not.toHaveBeenCalled();
+      expect(h.readArchive).not.toHaveBeenCalled();
     }
   );
+  it('serves a private archived photo after checking message visibility', async () => {
+    h.readArchive.mockResolvedValue({ photo: new Blob(['archive'], { type: 'image/jpeg' }), pending: false });
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('archive');
+    expect(response.headers.get('content-disposition')).toBe('attachment');
+    expect(h.readArchive).toHaveBeenCalledWith(expect.objectContaining({
+      id, conversation_id: 'conversation-a',
+    }), 'account-a', '123');
+    expect(h.media).not.toHaveBeenCalled();
+  });
   it('returns authorized Meta media with no-store and scoped CORS', async () => {
     const response = await read();
     expect(response.status).toBe(200);
@@ -179,11 +196,15 @@ describe('mobile attachment access', () => {
     h.fetch.mockResolvedValue(new Response(new Uint8Array(16777217)));
     expect((await read()).status).toBe(413);
   });
-  it('supports the existing quotation PDF bucket', async () => {
-    h.source =
-      'https://fixture.supabase.co/storage/v1/object/public/quotation-pdfs/account-a/quote.pdf';
+  it('rechecks current quotation access for legacy attachment links', async () => {
+    h.source = `https://fixture.supabase.co/storage/v1/object/public/quotation-pdfs/${id}/rev-2.pdf`;
     h.kind = 'document';
+    h.downloadQuotation.mockResolvedValueOnce({ data: null, error: {} });
+    expect((await read()).status).toBe(404);
+    h.downloadQuotation.mockResolvedValueOnce({ data: new Blob(['%PDF-']), error: null });
     expect((await read()).status).toBe(200);
+    expect(h.downloadQuotation).toHaveBeenCalledWith(`${id}/rev-2.pdf`);
+    expect(h.fetch).not.toHaveBeenCalled();
   });
   it('returns authorized voice recordings through the same RLS boundary', async () => {
     h.kind = 'audio';

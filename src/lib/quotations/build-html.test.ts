@@ -49,6 +49,41 @@ const items: QuotationItem[] = [
   },
 ];
 
+it('aligns recorded shutter and standard scope translations with their source rows', () => {
+  const legacyArabic =
+    'شريحة ألمنيوم مقاس 55 ملم وسماكة 5 ملم، توفر عزلاً حرارياً بدرجة كبيرة، وعزلاً للضوء بنسبة 100%، وعزلاً للغبار، وعزلاً للصوت بدرجة جيدة. متوفرة باللونين البيج والأبيض.';
+  const html = buildQuotationHtml(
+    {
+      ...quotation,
+      documentDetails: {
+        included: 'Testing and commissioning\nالاختبار والتشغيل',
+        excluded: 'Electrical supply',
+        itemOptions: { [items[0].id]: { selections: { finish: 'White' } } },
+      },
+    },
+    [{
+      ...items[0],
+      specification: [
+        'Aluminium slat, 55 mm size; stated slat thickness 5 mm.',
+        'High heat insulation; 100% light blocking; dust insulation; good sound insulation.',
+        'Beige or white.',
+        'Supply and installation included.',
+        'Electrical connection is an extra.',
+        legacyArabic,
+        'يرجى تأكيد أبعاد الفتحة.',
+      ].join('\n'),
+    }]
+  );
+  expect(html).toMatch(/<li><div class="paired"><span>Supply and installation included\.<\/span><span[^>]+>التوريد والتركيب مشمولان\./);
+  expect(html).toMatch(/<li><div class="paired"><span>Electrical connection is an extra\.<\/span><span[^>]+>التوصيل الكهربائي بتكلفة إضافية\./);
+  expect(html).toMatch(/<li><div class="paired"><span>Testing and commissioning<\/span><span[^>]+>الاختبار والتشغيل<\/span>/);
+  expect(html).toMatch(/<li><div class="paired"><span>Electrical supply<\/span><span[^>]+>التغذية الكهربائية<\/span>/);
+  expect(html.match(/الاختبار والتشغيل/g)).toHaveLength(1);
+  expect(html).toContain('<li dir="auto">يرجى تأكيد أبعاد الفتحة.</li>');
+  expect(html).not.toContain(legacyArabic);
+  expect(html).not.toContain('متوفرة باللونين البيج والأبيض.');
+});
+
 describe('buildQuotationHtml', () => {
   it('prints the selected shutter operation and pivot details in English and Arabic', () => {
     const shutter = {
@@ -185,7 +220,7 @@ describe('buildQuotationHtml', () => {
     // '2026-03-01T10:00:00Z' (fixture above) -> '01 / 03 / 2026'.
     const html = buildQuotationHtml(quotation, items);
     expect(html).toContain(
-      '<div class="ref-k">DATE</div>\n        <div class="ref-v">01 / 03 / 2026</div>'
+      '<div class="ref-k">DATE · التاريخ</div>\n        <div class="ref-v">01 / 03 / 2026</div>'
     );
     expect(html).toContain('01 / 03 / 2026 &nbsp;·&nbsp; REV 00');
     // The old "no data to fill this from" gap is fully closed — no raw

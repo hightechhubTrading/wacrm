@@ -14,13 +14,13 @@ async function quotationContext(id: string) {
   const ctx = await requireRole('agent');
   const { data, error } = await ctx.supabase
     .from('quotations')
-    .select('id,status,assigned_to')
+    .select('id,status,created_by')
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .maybeSingle();
   if (error) throw new ReferenceImageError();
-  if (!data) throw new ReferenceImageError('Quotation not found', 404);
-  // Match the workspace RPC's assignment check for writes (see POST).
+  if (!data || (ctx.role === 'agent' && data.created_by !== ctx.userId))
+    throw new ReferenceImageError('Quotation not found', 404);
   return { ctx, quotation: data };
 }
 
@@ -31,15 +31,6 @@ export async function POST(request: Request, { params }: Params) {
     const { ctx, quotation } = await quotationContext(id);
     if (quotation.status !== 'draft')
       throw new ReferenceImageError('referenceImageLocked', 409);
-    if (ctx.role === 'agent') {
-      const { data: profile } = await ctx.supabase
-        .from('profiles')
-        .select('id')
-        .eq('user_id', ctx.userId)
-        .maybeSingle();
-      if (!profile || profile.id !== quotation.assigned_to)
-        throw new ReferenceImageError('Forbidden', 403);
-    }
     if (
       !['image/jpeg', 'image/png', 'image/webp'].includes(
         request.headers.get('content-type') ?? ''

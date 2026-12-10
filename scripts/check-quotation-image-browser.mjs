@@ -285,7 +285,7 @@ try {
                 documentId,
                 storagePath,
                 revision: current.revision,
-                publicUrl: '/fixture.pdf',
+                pdfUrl: '/fixture.pdf',
               };
               await fs.writeFile(
                 path.join(
