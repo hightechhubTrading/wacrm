@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isWithinBusinessHours, normalizeTimezone, formatBusinessHours } from './business-hours'
+import { isWithinBusinessHours, normalizeTimezone, formatBusinessHours, clockIn } from './business-hours'
 
 describe('isWithinBusinessHours', () => {
   it('is always open when unconfigured (null)', () => {
@@ -102,5 +102,18 @@ describe('formatBusinessHours', () => {
   it('is null when hours are not configured', () => {
     expect(formatBusinessHours(null)).toBeNull()
     expect(formatBusinessHours({})).toBeNull()
+  })
+})
+
+describe('clockIn', () => {
+  it('uses the account timezone, not UTC', () => {
+    // Thu 22:30 UTC is already Friday 01:30 in Qatar (UTC+3).
+    const now = new Date('2026-12-10T22:30:00Z')
+    expect(clockIn('UTC', now)).toEqual({ weekday: 'thu', minutes: 22 * 60 + 30 })
+    expect(clockIn('Asia/Qatar', now)).toEqual({ weekday: 'fri', minutes: 90 })
+    expect(clockIn('UTC+3', now)).toEqual({ weekday: 'fri', minutes: 90 })
+  })
+  it('returns null for an invalid zone', () => {
+    expect(clockIn('Not/AZone')).toBeNull()
   })
 })

@@ -1781,10 +1781,20 @@
           "tag_presence": "وجود وسم",
           "contact_field": "حقل جهة اتصال",
           "message_content": "محتوى الرسالة",
-          "time_of_day": "وقت اليوم"
+          "time_of_day": "وقت اليوم",
+          "day_of_week": "يوم الأسبوع"
         },
         "operandLabel": "المعامل",
         "placeholderTime": "HH:mm-HH:mm",
+        "weekdays": {
+          "sun": "الأحد",
+          "mon": "الاثنين",
+          "tue": "الثلاثاء",
+          "wed": "الأربعاء",
+          "thu": "الخميس",
+          "fri": "الجمعة",
+          "sat": "السبت"
+        },
         "placeholderContact": "الاسم / البريد الإلكتروني / الشركة",
         "placeholderTag": "معرّف الوسم",
         "urlLabel": "URL",

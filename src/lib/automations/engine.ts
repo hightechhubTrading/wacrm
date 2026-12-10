@@ -24,6 +24,7 @@ import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendTemplate, engineSendInteractive } from './meta-send'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { clockIn } from '@/lib/ai/business-hours'
 
 // ------------------------------------------------------------
 // Public API
@@ -701,6 +702,15 @@ export function triggerMatches(automation: Automation, ctx: AutomationContext | 
   return true
 }
 
+async function accountClock(accountId: string) {
+  const { data } = await supabaseAdmin()
+    .from('accounts')
+    .select('timezone')
+    .eq('id', accountId)
+    .maybeSingle()
+  return clockIn((data as { timezone?: string } | null)?.timezone || 'UTC')
+}
+
 async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): Promise<boolean> {
   const db = supabaseAdmin()
   switch (cfg.subject) {
@@ -734,19 +744,27 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
       return text.toLowerCase().includes((cfg.value ?? '').toLowerCase())
     }
     case 'time_of_day': {
-      // operand form "HH:mm-HH:mm" — true if now is within that window
-      // (supports over-midnight ranges like "18:00-09:00").
+      // operand form "HH:mm-HH:mm" — true if now is within that window in
+      // the account's timezone (supports over-midnight ranges like "18:00-09:00").
       const [from, to] = (cfg.operand ?? '').split('-')
       if (!from || !to) return false
-      const now = new Date()
-      const mins = now.getHours() * 60 + now.getMinutes()
+      const clock = await accountClock(args.automation.account_id)
+      if (!clock) return false
       const parse = (s: string) => {
         const [h, m] = s.split(':').map(Number)
         return (h || 0) * 60 + (m || 0)
       }
       const f = parse(from)
       const t = parse(to)
+      const mins = clock.minutes
       return f <= t ? mins >= f && mins < t : mins >= f || mins < t
+    }
+    case 'day_of_week': {
+      // operand: comma list like "fri,sat", checked in the account's timezone.
+      const days = (cfg.operand ?? '').split(',').map((d) => d.trim()).filter(Boolean)
+      if (days.length === 0) return false
+      const clock = await accountClock(args.automation.account_id)
+      return clock !== null && days.includes(clock.weekday)
     }
     default:
       return false

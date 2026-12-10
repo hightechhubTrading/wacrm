@@ -3,11 +3,10 @@
 // accounts.business_hours / accounts.timezone themselves).
 //
 // Shape: one key per weekday, either null (closed) or an
-// ["HH:mm","HH:mm"] open/close pair. Unlike the automations engine's
-// per-step `time_of_day` condition (src/lib/automations/engine.ts),
-// this evaluates in the ACCOUNT'S timezone, not the server's — a
-// business's "9am-6pm" must mean 9am-6pm where the business is, not
-// wherever the app happens to be deployed.
+// ["HH:mm","HH:mm"] open/close pair. Like the automations engine's
+// time_of_day / day_of_week conditions, this evaluates in the
+// ACCOUNT'S timezone, not the server's — a business's "9am-6pm" must
+// mean 9am-6pm where the business is, not wherever the app is deployed.
 // ============================================================
 
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
@@ -44,6 +43,30 @@ export function normalizeTimezone(timezone: string): string {
     return `Etc/GMT${sign === '+' ? '-' : '+'}${Number(hours)}`
   }
   return `${sign}${hours.padStart(2, '0')}:${minutes}`
+}
+
+/** Weekday and minutes since midnight in `timezone` (IANA or "UTC+3"), or null if the zone is invalid. */
+export function clockIn(
+  timezone: string,
+  now: Date = new Date(),
+): { weekday: Weekday; minutes: number } | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: normalizeTimezone(timezone),
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now)
+    const name = parts.find((p) => p.type === 'weekday')?.value?.toLowerCase()
+    const weekday = WEEKDAYS.find((d) => name?.startsWith(d))
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value)
+    const minute = Number(parts.find((p) => p.type === 'minute')?.value)
+    if (!weekday || !Number.isFinite(hour) || !Number.isFinite(minute)) return null
+    return { weekday, minutes: hour * 60 + minute }
+  } catch {
+    return null
+  }
 }
 
 const WEEKDAY_LABELS: Record<Weekday, string> = {

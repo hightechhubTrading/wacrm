@@ -1432,8 +1432,38 @@ function StepEditor({
               <option value="contact_field">{t("config.subjects.contact_field")}</option>
               <option value="message_content">{t("config.subjects.message_content")}</option>
               <option value="time_of_day">{t("config.subjects.time_of_day")}</option>
+              <option value="day_of_week">{t("config.subjects.day_of_week")}</option>
             </select>
           </FieldBlock>
+          {cfg.subject === "day_of_week" ? (
+            <FieldBlock label={t("config.subjects.day_of_week")}>
+              <div className="flex flex-wrap gap-1.5">
+                {(["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const).map((day) => {
+                  const picked = ((cfg.operand as string) ?? "").split(",").filter(Boolean)
+                  const on = picked.includes(day)
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        set({
+                          operand: (on ? picked.filter((d) => d !== day) : [...picked, day]).join(","),
+                        })
+                      }
+                      className={`rounded-md border px-2.5 py-1 text-xs ${
+                        on
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-muted text-foreground"
+                      }`}
+                    >
+                      {t(`config.weekdays.${day}`)}
+                    </button>
+                  )
+                })}
+              </div>
+            </FieldBlock>
+          ) : (
           <FieldBlock label={t("config.operandLabel")}>
             <Input
               placeholder={
@@ -1450,6 +1480,7 @@ function StepEditor({
               className="bg-muted text-foreground"
             />
           </FieldBlock>
+          )}
           {(cfg.subject === "contact_field" || cfg.subject === "message_content") && (
             <FieldBlock label="Value">
               <Input
