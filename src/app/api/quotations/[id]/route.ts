@@ -56,8 +56,8 @@ function mapQuotationWithItems(row: Record<string, any>) {
 /**
  * GET /api/quotations/[id]
  *
- * ctx.supabase is RLS-scoped to the caller — quotations_select (059)
- * already restricts rows to account members / the assigned agent, so
+ * ctx.supabase is RLS-scoped to the caller. The quotation policy
+ * restricts rows to account administrators and the creator, so
  * a caller without visibility gets zero rows here, not an error. That
  * is deliberately reported as 404, not 403: it doesn't leak whether
  * the id exists at all outside the caller's own scope.

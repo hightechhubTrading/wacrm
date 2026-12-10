@@ -7,6 +7,7 @@ import { SALES_STAMP_SVG } from './sales-stamp';
 import { DOCUMENT_CSS } from './document-layout';
 import { quotedSpecification } from './product-profile';
 import { eventLabel, legacyPaymentPlan, paymentAmounts } from './payment-plan';
+import { quotationTextRows } from './document-text';
 import type { Quotation, QuotationItem } from './types';
 const fonts = (
   QUOTATION_TEMPLATE_HTML.match(/@font-face\s*\{[^}]*\}/g) ?? []
@@ -32,17 +33,23 @@ const money = (n: number) =>
 const lines = (text: string | undefined) =>
   text
     ?.split('\n')
-    .filter((s) => s.trim())
-    .map((s) => `<li dir="auto">${esc(s)}</li>`)
-    .join('') ?? '';
+    .map((s) => s.trim())
+    .filter(Boolean) ?? [];
+function textList(entries: string[], selectedFinish?: string) {
+  if (!entries.length) return '';
+  return `<ul class="document-text-list">${quotationTextRows(entries, selectedFinish)
+    .map(({ text, arabic }) => {
+      if (!arabic) return `<li dir="auto">${esc(text)}</li>`;
+      return `<li><div class="paired"><span>${esc(text)}</span><span class="ar" lang="ar" dir="rtl">${esc(arabic)}</span></div></li>`;
+    })
+    .join('')}</ul>`;
+}
+
 function factValue(value: string) {
   const arabic = productOptionLabel(value, 'ar');
-  return (
-    esc(value) +
-    (arabic === value
-      ? ''
-      : ` <span class="ar" lang="ar" dir="rtl">${esc(arabic)}</span>`)
-  );
+  return arabic === value
+    ? `<dd dir="auto">${esc(value)}</dd>`
+    : `<dd class="paired"><span dir="auto">${esc(value)}</span><span class="ar" lang="ar" dir="rtl">${esc(arabic)}</span></dd>`;
 }
 function itemRow(item: QuotationItem): string {
   if (item.itemType === 'section')
@@ -164,7 +171,7 @@ export function buildQuotationHtml(
         (c) => c.parentItemId === item.id && c.kind === 'Included'
       );
       if (!facts.length && !specs.length && !included.length) return '';
-      return `<section class="product-spec"><header><span class="mono">${esc(item.itemCode)}</span><h3>${esc(item.description)}${item.descriptionAr ? ` <span class="ar" lang="ar" dir="rtl">${esc(item.descriptionAr)}</span>` : ''}</h3></header><div class="spec-content">${facts.length ? `<dl class="configuration-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd dir="auto">${factValue(v)}</dd></div>`).join('')}</dl>` : ''}${specs.length ? `<ul>${specs.map((s) => `<li dir="auto">${esc(s)}</li>`).join('')}</ul>` : ''}${included.length ? `<div class="included-equipment"><strong>Included in package · المعدات المشمولة</strong>${included.map((c) => `<p dir="auto">${esc(c.description)}${c.descriptionAr ? ' · ' + esc(c.descriptionAr) : ''} × ${c.qty ?? 1}${c.unit === 'per_product' ? ' per product · لكل منتج' : ''}${c.specification && c.specification.replace(/[.\s]/g, '').toLowerCase() !== (c.description ?? '').replace(/[.\s]/g, '').toLowerCase() ? ' — ' + esc(c.specification) : ''}</p>`).join('')}</div>` : ''}</div></section>`;
+      return `<section class="product-spec"><header><span class="mono">${esc(item.itemCode)}</span><h3${item.descriptionAr ? ' class="paired"' : ''}><span dir="auto">${esc(item.description)}</span>${item.descriptionAr ? `<span class="ar" lang="ar" dir="rtl">${esc(item.descriptionAr)}</span>` : ''}</h3></header><div class="spec-content">${facts.length ? `<dl class="configuration-facts">${facts.map(([k, v]) => `<div><dt dir="auto">${esc(k)}</dt>${factValue(v)}</div>`).join('')}</dl>` : ''}${textList(specs, options?.selections?.finish)}${included.length ? `<div class="included-equipment"><strong>Included in package · المعدات المشمولة</strong>${included.map((c) => `<p dir="auto">${esc(c.description)}${c.descriptionAr ? ' · ' + esc(c.descriptionAr) : ''} × ${c.qty ?? 1}${c.unit === 'per_product' ? ' per product · لكل منتج' : ''}${c.specification && c.specification.replace(/[.\s]/g, '').toLowerCase() !== (c.description ?? '').replace(/[.\s]/g, '').toLowerCase() ? ' — ' + esc(c.specification) : ''}</p>`).join('')}</div>` : ''}</div></section>`;
     })
     .join('');
   const plan =
@@ -175,26 +182,30 @@ export function buildQuotationHtml(
         .filter((s) => s.percent > 0)
         .map(
           (s) =>
-            `<tr><td>${s.event === 'custom' ? esc(s.label) : esc(eventLabel(s.event)) + ' · <span class="payment-ar ar">' + esc(eventLabel(s.event, true)) + '</span>'}</td><td class="num">${esc(s.percent)} %</td><td class="num">${money(paymentAmounts(plan, q.total)[plan.stages.indexOf(s)])}</td></tr>`
+            `<tr><td>${s.event === 'custom' ? `<div dir="auto">${esc(s.label)}</div>` : `<div class="paired"><span>${esc(eventLabel(s.event))}</span><span class="payment-ar ar" lang="ar" dir="rtl">${esc(eventLabel(s.event, true))}</span></div>`}</td><td class="num">${esc(s.percent)} %</td><td class="num">${money(paymentAmounts(plan, q.total)[plan.stages.indexOf(s)])}</td></tr>`
         )
         .join(
           ''
         )}</tbody></table>${plan.notes ? `<p class="commercial-text" dir="auto">${esc(plan.notes)}</p>` : ''}`
     : `<p class="commercial-text" dir="auto">${esc(q.paymentTerms)}</p>`;
+  const scope = [
+    { label: 'Included · مشمول', entries: lines(d.included) },
+    { label: 'Excluded · غير مشمول', entries: lines(d.excluded) },
+  ].filter(({ entries }) => entries.length);
   return `<!doctype html><html lang="en" dir="ltr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(q.reference)} · High Tech Hub</title><style>${fonts}\n${DOCUMENT_CSS}</style></head><body><main class="page" data-canvas-width="794">
  <header class="brand"><div class="lockup">${mark}<div><div class="nm-ar" dir="rtl">هاي تك هاب تريدينغ</div><div class="nm-en">HIGH TECH HUB TRADING</div></div></div><div class="contact">Office 6, Building 33, Street 180, Zone 55, Al Azizia, Doha<br>+974 5064 0111 · info@hightechub.com</div></header>
  <div class="doc-heading"><h1>QUOTATION<span class="ar">عرض سعر</span></h1><div class="doc-reference">${esc(q.reference)}</div></div>
- <div class="metadata"><div><div class="ref-k">DATE</div>\n        <div class="ref-v">${date(q.createdAt)}</div></div><div><div class="ref-k">VALID UNTIL · صالح حتى</div><div class="ref-v">${date(q.validUntil)}</div></div><div><div class="ref-k">REVISION · المراجعة</div><div class="ref-v">${revision}</div></div></div>
- <div class="party-grid"><section><p class="party-title">PREPARED FOR · مقدم إلى</p><div class="party-name">${esc(q.clientCompany || q.clientName)}</div><dl>${q.clientCompany && q.clientName && q.clientName !== q.clientCompany ? `<dt>Attention</dt><dd>${esc(q.clientName)}</dd>` : ''}${q.clientPhone ? `<dt>Contact</dt><dd dir="ltr">${esc(q.clientPhone)}</dd>` : ''}</dl></section><section><p class="party-title">PROJECT · المشروع</p><div class="party-name">${esc(q.projectName)}</div><dl>${q.location ? `<dt>Location</dt><dd>${esc(q.location)}</dd>` : ''}${d.consultant ? `<dt>Consultant</dt><dd>${esc(d.consultant)}</dd>` : ''}</dl></section></div>
+ <div class="metadata"><div><div class="ref-k">DATE · التاريخ</div>\n        <div class="ref-v">${date(q.createdAt)}</div></div><div><div class="ref-k">VALID UNTIL · صالح حتى</div><div class="ref-v">${date(q.validUntil)}</div></div><div><div class="ref-k">REVISION · المراجعة</div><div class="ref-v">${revision}</div></div></div>
+ <div class="party-grid"><section><p class="party-title">PREPARED FOR · مقدم إلى</p><div class="party-name" dir="auto">${esc(q.clientCompany || q.clientName)}</div><dl>${q.clientCompany && q.clientName && q.clientName !== q.clientCompany ? `<dt>Attention · عناية</dt><dd>${esc(q.clientName)}</dd>` : ''}${q.clientPhone ? `<dt>Contact · التواصل</dt><dd dir="ltr">${esc(q.clientPhone)}</dd>` : ''}</dl></section><section><p class="party-title">PROJECT · المشروع</p><div class="party-name" dir="auto">${esc(q.projectName)}</div><dl>${q.location ? `<dt>Location · الموقع</dt><dd>${esc(q.location)}</dd>` : ''}${d.consultant ? `<dt>Consultant · الاستشاري</dt><dd>${esc(d.consultant)}</dd>` : ''}</dl></section></div>
  <section class="scope-heading"><h2>Scope of supply <span class="ar">نطاق التوريد</span></h2><p dir="auto">${esc(q.subject)}</p>${d.subjectAr ? `<p class="ar">${esc(d.subjectAr)}</p>` : ''}</section>
  <table class="items"><colgroup><col style="width:9%"><col style="width:35%"><col style="width:18%"><col style="width:10%"><col style="width:14%"><col style="width:14%"></colgroup><thead><tr><th>ITEM<small>البند</small></th><th>PRODUCT / SERVICE<small>المنتج / الخدمة</small></th><th class="num">SIZE W × H<small>الأبعاد</small></th><th class="num">QTY<small>الكمية</small></th><th class="num">RATE (QAR)<small>سعر الوحدة</small></th><th class="num">AMOUNT (QAR)<small>المبلغ</small></th></tr></thead><tbody>${rows}</tbody></table>
  <div class="totals-wrap"><div class="amount-words"><p>${esc(words.en)}</p><p class="ar">${esc(words.ar)}</p></div><div class="totals">${q.discountAmount ? `<div><span>Subtotal · المجموع</span><span>${money(q.subtotal)}</span></div><div><span>Discount · الخصم</span><span>−${money(q.discountAmount)}</span></div>` : ''}<div class="grand-total"><span>Total · الإجمالي</span><span>${money(q.total)} <small>QAR</small></span></div></div></div>
  ${d.referenceImage ? `<section class="reference-image"><h2>Reference image <span class="ar">صورة مرجعية</span></h2><img src="${referenceImageData}" width="${d.referenceImage.width}" height="${d.referenceImage.height}" alt="Reference image · صورة مرجعية"></section>` : ''}
  ${specifications ? `<section class="specifications"><h2>Selected specifications <span class="ar">المواصفات المختارة</span></h2>${specifications}</section>` : ''}
- <section class="commercial"><h2>Scope boundaries <span class="ar">حدود نطاق العمل</span></h2><div class="scope-grid"><section><h3>Included · مشمول</h3><ul>${lines(d.included)}</ul></section><section><h3>Excluded · غير مشمول</h3><ul>${lines(d.excluded)}</ul></section></div>
+ <section class="commercial">${scope.length ? `<h2>Scope boundaries <span class="ar">حدود نطاق العمل</span></h2><div class="scope-grid">${scope.map(({ label, entries }) => `<section><h3>${label}</h3>${textList(entries)}</section>`).join('')}</div>` : ''}
  <h2>Payment schedule <span class="ar">جدول الدفعات</span></h2>${payments}
  <dl class="terms"><div><dt>Delivery / installation · التسليم / التركيب</dt><dd dir="auto">${esc(q.deliveryTerms?.replace(/^Delivery\s*(?:\/\s*installation)?:\s*/i, ''))}</dd></div>${q.warrantyTerms ? `<div><dt>Warranty · الضمان</dt><dd dir="auto">${esc(q.warrantyTerms?.replace(/^Warranty:\s*/i, ''))}</dd></div>` : ''}${d.shopDrawingDays !== undefined ? `<div><dt>Shop drawings · المخططات التنفيذية</dt><dd>${esc(d.shopDrawingDays)} working days · أيام عمل</dd></div>` : ''}<div><dt>Currency · العملة</dt><dd>Qatari Riyals (QAR) · الريال القطري</dd></div></dl>
  ${d.notes ? `<h2>Notes <span class="ar">ملاحظات</span></h2><p class="commercial-text" dir="auto">${esc(d.notes)}</p>` : ''}
  <section class="sales-signoff"><h2>For High Tech Hub Trading <span class="ar">عن هاي تك هاب تريدينغ</span></h2><div class="sigs"><div class="sig"><div class="sig-value sales-name" dir="auto">${esc(d.preparedBy?.trim() || '—')}</div><div>SALES REPRESENTATIVE · ممثل المبيعات</div>${d.repPhone ? `<div class="sales-phone">${esc(d.repPhone)}</div>` : ''}</div><div class="sig"><div class="sig-value stamp-slot">${SALES_STAMP_SVG}</div><div>SALES STAMP · ختم المبيعات</div></div><div class="sig"><div class="sig-value signed-date">${signedDate}</div><div>DATE · التاريخ</div></div></div></section></section>
- <footer class="foot">Prepared by ${esc(d.preparedBy)}${d.repPhone ? ' · ' + esc(d.repPhone) : ''} · ${esc(q.reference)} · ${date(q.createdAt)} &nbsp;·&nbsp; REV ${revision}</footer></main></body></html>`;
+ <footer class="foot">Prepared by · إعداد ${esc(d.preparedBy)}${d.repPhone ? ' · ' + esc(d.repPhone) : ''} · ${esc(q.reference)} · ${date(q.createdAt)} &nbsp;·&nbsp; REV ${revision}</footer></main></body></html>`;
 }

@@ -49,7 +49,7 @@ beforeEach(() => {
   const chain = { eq: h.eq, maybeSingle: h.read };
   h.eq.mockReturnValue(chain);
   h.read.mockResolvedValue({
-    data: { id, status: 'draft', assigned_to: 'profile', image },
+    data: { id, status: 'draft', created_by: 'user', image },
     error: null,
   });
   h.role.mockResolvedValue({
@@ -86,7 +86,7 @@ describe('quotation reference image endpoints', () => {
     expect((await POST(request(), params)).status).toBe(409);
     expect(h.upload).not.toHaveBeenCalled();
   });
-  it('requires the agent to be assigned to the quotation', async () => {
+  it('rejects an agent who did not create the quotation', async () => {
     h.role.mockResolvedValueOnce({
       supabase: { from: () => ({ select: () => ({ eq: h.eq }) }) },
       accountId: 'account',
@@ -94,11 +94,10 @@ describe('quotation reference image endpoints', () => {
       role: 'agent',
     });
     h.read.mockResolvedValueOnce({
-      data: { id, status: 'draft', assigned_to: 'other' },
+      data: { id, status: 'draft', created_by: 'other' },
       error: null,
     });
-    h.read.mockResolvedValueOnce({ data: { id: 'profile' }, error: null });
-    expect((await POST(request(), params)).status).toBe(403);
+    expect((await POST(request(), params)).status).toBe(404);
     expect(h.upload).not.toHaveBeenCalled();
   });
   it('rejects unsupported types and bounded streamed bodies before normalization', async () => {

@@ -67,7 +67,7 @@ export async function POST(_request: Request, { params }: Params) {
     const revision =
       quotation.status === 'sent' ? quotation.revision + 1 : quotation.revision;
 
-    const { storagePath, publicUrl } = await generateQuotationPdf(
+    const { storagePath, pdfUrl } = await generateQuotationPdf(
       { ...quotation, revision },
       items
     );
@@ -79,7 +79,7 @@ export async function POST(_request: Request, { params }: Params) {
     if (updateErr)
       return NextResponse.json({ error: updateErr.message }, { status: 400 });
 
-    return NextResponse.json({ storagePath, publicUrl, revision });
+    return NextResponse.json({ storagePath, pdfUrl, revision });
   } catch (err) {
     return toErrorResponse(err);
   }

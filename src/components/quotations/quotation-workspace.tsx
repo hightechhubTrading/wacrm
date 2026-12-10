@@ -53,6 +53,7 @@ import { Input } from '@/components/ui/input';
 import { fillQuotationContext } from '@/lib/quotations/context';
 import { createClient } from '@/lib/supabase/client';
 import { quotationPdfFilename } from '@/lib/quotations/pdf-filename';
+import { quotationPdfUrl } from '@/lib/quotations/document-path';
 import { computeQuotationTotals } from '@/lib/quotations/totals';
 import {
   draftFromQuotation,
@@ -526,9 +527,7 @@ export function QuotationWorkspace({
           `${data.inboxUrl}&quotation=${encodeURIComponent(q.id)}&document=${encodeURIComponent(generated.documentId)}`
         );
       } else {
-        const response = await fetch(generated.publicUrl, {
-          credentials: 'omit',
-        });
+        const response = await fetch(generated.pdfUrl);
         if (!response.ok) {
           setError(t('exportError'));
           return;
@@ -1464,11 +1463,7 @@ export function QuotationWorkspace({
                   {documents.map((doc) => (
                     <a
                       key={doc.id}
-                      href={
-                        createClient()
-                          .storage.from('quotation-pdfs')
-                          .getPublicUrl(doc.storage_path).data.publicUrl
-                      }
+                      href={quotationPdfUrl(doc.storage_path)}
                       target="_blank"
                       rel="noopener"
                     >

@@ -12,6 +12,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
 import { readQuotationConversation } from '@/lib/quotations/conversation';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { quotationPdfUrl, quotationPathValid } from '@/lib/quotations/document-path';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -41,7 +42,7 @@ export async function POST(request: Request, { params }: Params) {
         { error: 'Quotation not found' },
         { status: 404 }
       );
-    if (!quotation.pdf_storage_path) {
+    if (!quotationPathValid(id, quotation.revision, quotation.pdf_storage_path)) {
       return NextResponse.json(
         { error: 'Generate the PDF before sending' },
         { status: 400 }
@@ -91,16 +92,7 @@ export async function POST(request: Request, { params }: Params) {
             )
           ).conversationId;
 
-    const { data: pdfUrlData } = ctx.supabase.storage
-      .from('quotation-pdfs')
-      .getPublicUrl(quotation.pdf_storage_path);
-
-    // Same cache-busting as generateQuotationPdf (src/lib/quotations/pdf.ts)
-    // — storagePath is fixed per revision, so a stale cached copy from an
-    // earlier view could otherwise get attached and sent to a client.
-    // Timestamped at send-click time, not generation time, which is
-    // correct here: this route always wants whatever's live right now.
-    const pdfUrl = `${pdfUrlData.publicUrl}?v=${Date.now()}`;
+    const pdfUrl = quotationPdfUrl(quotation.pdf_storage_path);
 
     return NextResponse.json({
       conversationId,

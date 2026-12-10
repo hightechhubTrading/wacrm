@@ -52,17 +52,9 @@ function pickCreateFields(
  * body is untrusted input, and trusting an accountId there would let
  * any agent create quotations under a different tenant's account.
  *
- * `assigned_to` defaults to the caller's own `profiles.id` when the
- * body doesn't specify one. Without this, quotations_select RLS (059)
- * -- admin sees everything, agent only sees rows where
- * `assigned_to = caller's own profiles.id` -- hides every quotation an
- * agent creates from themselves the moment they create it: the list
- * would be permanently empty for any non-admin. An explicit
- * `assignedTo` in the body (e.g. an admin creating on someone else's
- * behalf) always overrides the default. `created_by` is always the
- * caller's own `auth.uid()` (`ctx.userId`) -- it references
- * `auth.users(id)`, not `profiles(id)` (see 059's schema), so it is
- * never taken from the body at all.
+ * `assigned_to` defaults to the caller's profile for workflow tracking.
+ * Access follows `created_by`, which always comes from the verified
+ * caller's auth user ID.
  */
 export async function POST(request: Request) {
   try {

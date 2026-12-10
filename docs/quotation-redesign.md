@@ -61,3 +61,7 @@ Migration 094 enforces the aggregate limit inside the existing document-details 
 Verification: 1,639 unit tests pass (68 skipped), production build, TypeScript and changed-file lint pass. Eight browser checks reproduce the loaded 40/30/70 case across English/Arabic, light/dark and mobile/desktop. Disposable database tests reject the same invalid payload.
 
 Loaded-allocation repair deployed at application revision `a74f7e43dc9b3bf6f53bc17ed554adecc92fd9ae`; migration 094 is recorded as `20261102233347`. Live revision and authentication checks pass; no candidate resources remain. Temporary SSH access is revoked, authentication denial verified, and keys deleted. Existing open tabs need a reload to use the new editor; the database guard protects their saves immediately.
+
+## Creator access and private PDFs
+
+Roll out migration `119_quotation_creator_access.sql` with the updated PDF routes. The migration switches the existing quotation PDF bucket to private access. In the CRM, sales agents can see quotations they created, and account admins and owners can see all active quotations in their account. Historical records without a creator remain visible to account admins and owners. WhatsApp delivery uses a short-lived storage URL, while CRM message history points to the authenticated PDF route. Existing issued PDFs retain their original layout. New drafts and new revisions use the updated A4 layout.

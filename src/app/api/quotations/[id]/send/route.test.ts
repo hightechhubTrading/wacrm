@@ -60,7 +60,7 @@ describe('POST /api/quotations/[id]/send', () => {
   it('resolves the conversation and returns an inbox deep link, without sending anything itself', async () => {
     const supabase = fakeSupabase({
       id: 'q-1', account_id: 'acc-1', reference: 'HT-26-RSD-015',
-      client_name: 'Ahmed', client_phone: '+97455509200', pdf_storage_path: 'q-1/rev-0.pdf',
+      client_name: 'Ahmed', client_phone: '+97455509200', revision: 0, pdf_storage_path: 'q-1/rev-0.pdf',
     });
     h.requireRole.mockResolvedValue({ accountId: 'acc-1', supabase });
 
@@ -72,7 +72,7 @@ describe('POST /api/quotations/[id]/send', () => {
       supabase, 'acc-1', '+97455509200', 'Ahmed',
     );
     expect(body.inboxUrl).toBe('/inbox?c=conv-1');
-    expect(body.pdfUrl).toContain('q-1/rev-0.pdf');
+    expect(body.pdfUrl).toBe('/api/quotations/pdf/q-1/rev-0.pdf');
     expect(res.status).toBe(200);
   });
 

@@ -1,4 +1,4 @@
-import { quotationPathValid } from './document-path';
+import { quotationPathValid, quotationPdfUrl } from './document-path';
 import { NextResponse } from 'next/server';
 import type { AccountContext } from '@/lib/auth/account';
 import {
@@ -61,9 +61,7 @@ export async function dispatchQuotation(
       },
       { status: 409 }
     );
-  const mediaUrl = ctx.supabase.storage
-    .from('quotation-pdfs')
-    .getPublicUrl(document.storage_path).data.publicUrl;
+  const mediaUrl = quotationPdfUrl(document.storage_path);
   validateSendMessageParams({
     messageType: 'document',
     contentText: input.caption,
@@ -101,6 +99,17 @@ export async function dispatchQuotation(
       },
       { status: 400 }
     );
+  if (document.sent_at)
+    return NextResponse.json({
+      success: true,
+      alreadySent: true,
+      message_id: document.message_id,
+    });
+  const { data: signed, error: storageError } = await ctx.supabase.storage
+    .from('quotation-pdfs')
+    .createSignedUrl(document.storage_path, 15 * 60);
+  if (storageError || !signed?.signedUrl)
+    return NextResponse.json({ error: 'Quotation PDF unavailable' }, { status: 503 });
   const { data: claim, error: claimError } = await ctx.supabase.rpc(
     'claim_quotation_send',
     { p_document_id: document.id, p_conversation_id: conversation.id }
@@ -126,7 +135,8 @@ export async function dispatchQuotation(
         mediaUrl,
         contentText: input.caption,
         filename: `${document.snapshot.reference}-rev-${document.revision}.pdf`,
-      }
+      },
+      signed.signedUrl
     );
     const { error } = await supabaseAdmin().rpc('complete_quotation_send', {
       p_document_id: document.id,
