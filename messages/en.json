@@ -3295,6 +3295,15 @@
     "escalationHint": "Escalates once to other account administrators. Reading a notice does not acknowledge the work. Quiet hours still apply to push delivery.",
     "foreground": "Show alerts in the active tab",
     "sound": "Play a short alert sound",
+    "ringtone": "Alert sound",
+    "ringtoneTest": "Test",
+    "ringtones": {
+      "chime": "Chime",
+      "bell": "Bell",
+      "alarm": "Alarm (urgent)",
+      "marimba": "Marimba",
+      "beeps": "Triple beep"
+    },
     "supervise": "Also alert me about conversations assigned to other staff",
     "newMessages": "New customer messages",
     "desktopTitle": "CRM notification",

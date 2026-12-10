@@ -9,6 +9,13 @@ import {
   desktopAlertKey,
   desktopAlertsEnabled,
 } from '@/lib/notifications/desktop';
+import {
+  RINGTONE_IDS,
+  playRingtone,
+  ringtoneKey,
+  savedRingtone,
+  type Ringtone,
+} from '@/lib/notifications/ringtones';
 const categories = ['assignments', 'attention', 'followups', 'system', 'jobs'];
 export function NotificationPreferences({
   accountId,
@@ -27,6 +34,27 @@ export function NotificationPreferences({
   const [desktopEnabled, setDesktopEnabled] = useState(false);
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [desktopSupported, setDesktopSupported] = useState(false);
+  const toneKey = ringtoneKey(accountId, userId);
+  const [ringtone, setRingtone] = useState<Ringtone>('chime');
+  useEffect(() => setRingtone(savedRingtone(toneKey)), [toneKey]);
+  function chooseRingtone(id: Ringtone) {
+    setRingtone(id);
+    try {
+      localStorage.setItem(toneKey, id);
+    } catch {
+      /* Storage unavailable: the choice lasts until reload. */
+    }
+    previewRingtone(id);
+  }
+  function previewRingtone(id: Ringtone) {
+    try {
+      const context = new AudioContext();
+      playRingtone(context, id);
+      setTimeout(() => void context.close().catch(() => {}), 2000);
+    } catch {
+      /* This browser does not support Web Audio. */
+    }
+  }
   useEffect(() => {
     const sync = () => {
       setDesktopSupported(
@@ -180,6 +208,28 @@ export function NotificationPreferences({
           </Button>
         </div>
       )}
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="crm-ringtone">{t('ringtone')}</label>
+        <select
+          id="crm-ringtone"
+          className="border-input bg-background rounded border p-2"
+          value={ringtone}
+          onChange={(e) => chooseRingtone(e.target.value as Ringtone)}
+        >
+          {RINGTONE_IDS.map((id) => (
+            <option key={id} value={id}>
+              {t(`ringtones.${id}`)}
+            </option>
+          ))}
+        </select>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => previewRingtone(ringtone)}
+        >
+          {t('ringtoneTest')}
+        </Button>
+      </div>
       {error ? (
         <p role="alert">{t('preferencesFailed')}</p>
       ) : (

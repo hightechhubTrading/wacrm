@@ -10,6 +10,11 @@ import {
   desktopAlertKey,
   desktopAlertsEnabled,
 } from '@/lib/notifications/desktop';
+import {
+  playRingtone,
+  ringtoneKey,
+  savedRingtone,
+} from '@/lib/notifications/ringtones';
 
 export function NotificationForeground() {
   const { accountId, user, accountRole } = useAuth();
@@ -85,30 +90,9 @@ export function NotificationForeground() {
         ]);
       return audio.state === 'running';
     };
-    // Loud two-tone chime, played twice; a square wave carries over room noise.
     const play = () => {
-      const context = audio;
-      if (!context || context.state !== 'running') return;
-      const now = context.currentTime;
-      [880, 1320, 880, 1320].forEach((frequency, index) => {
-        const start = now + index * 0.22 + (index > 1 ? 0.25 : 0);
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.type = 'square';
-        oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.7, start + 0.01);
-        gain.gain.setValueAtTime(0.7, start + 0.16);
-        gain.gain.linearRampToValueAtTime(0, start + 0.2);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.onended = () => {
-          oscillator.disconnect();
-          gain.disconnect();
-        };
-        oscillator.start(start);
-        oscillator.stop(start + 0.2);
-      });
+      if (audio?.state === 'running')
+        playRingtone(audio, savedRingtone(ringtoneKey(accountId, user.id)));
     };
     const show = async (
       id: string,
