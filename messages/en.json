@@ -3287,6 +3287,12 @@
     "sound": "Play a short alert sound",
     "supervise": "Also alert me about conversations assigned to other staff",
     "newMessages": "New customer messages",
+    "desktopTitle": "CRM notification",
+    "desktopBody": "Open the CRM to view the update.",
+    "desktopHint": "Show desktop banners while the CRM tab is open, including in the background.",
+    "desktopEnable": "Enable desktop alerts",
+    "desktopDisable": "Disable desktop alerts",
+    "desktopBlocked": "Allow notifications for this site in your browser settings, then try again.",
     "eventTitles": {
       "conversation_assigned": "New conversation assigned",
       "ai_handoff": "AI conversation needs a person",

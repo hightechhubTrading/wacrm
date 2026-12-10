@@ -11,7 +11,10 @@ export function createClient() {
 
   browserClient = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    // Heartbeat from a Web Worker: Chrome throttles timers in background tabs,
+    // which drops the realtime socket and delays alerts.
+    { realtime: { worker: true } }
   )
 
   return browserClient

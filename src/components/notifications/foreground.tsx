@@ -6,12 +6,20 @@ import { createClient } from '@/lib/supabase/client';
 import type { Notification } from '@/types';
 import { toast } from 'sonner';
 import { quietNow, targetHref } from '@/lib/notifications/policy';
-/** Only the focused tab may interrupt; Web Locks serialize duplicate realtime delivery. */
+import {
+  desktopAlertKey,
+  desktopAlertsEnabled,
+} from '@/lib/notifications/desktop';
+
 export function NotificationForeground() {
   const { accountId, user, accountRole } = useAuth();
   const t = useTranslations('NotificationCenter');
   useEffect(() => {
-    if (!accountId || !user?.id || accountRole === 'viewer') return;
+    if (!accountId || !user?.id || !accountRole || accountRole === 'viewer')
+      return;
+    const desktopKey = desktopAlertKey(accountId, user.id);
+    const focused = () =>
+      document.visibilityState === 'visible' && document.hasFocus();
     const db = createClient();
     let stopped = false;
     let settings: {
@@ -35,22 +43,57 @@ export function NotificationForeground() {
     };
     void load();
     window.addEventListener('notification-preferences-changed', load);
-    const play = () => {
-      if (!settings?.sound) return;
+    let audio: AudioContext | undefined;
+    try {
+      audio = new AudioContext();
+    } catch {
+      /* This browser does not support Web Audio. */
+    }
+    const unlockSound = () => {
+      // Browsers only show the permission prompt from a user gesture.
+      if (
+        window.isSecureContext &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'default'
+      )
+        void Notification.requestPermission().catch(() => {});
+      if (audio?.state === 'running') return;
       try {
-        const context = new AudioContext();
-        const oscillator = context.createOscillator(),
-          gain = context.createGain();
-        gain.gain.value = 0.025;
-        oscillator.frequency.value = 660;
+        audio ??= new AudioContext();
+        void audio.resume().catch(() => {});
+      } catch {
+        /* This browser does not support Web Audio. */
+      }
+    };
+    window.addEventListener('click', unlockSound, true);
+    window.addEventListener('keydown', unlockSound, true);
+    // Loud two-tone chime, played twice; a square wave carries over room noise.
+    const play = () => {
+      const context = audio;
+      if (!settings?.sound || !context) return;
+      // Chrome may allow this without a click on sites you use often.
+      if (context.state !== 'running') void context.resume().catch(() => {});
+      if (context.state !== 'running') return;
+      const now = context.currentTime;
+      [880, 1320, 880, 1320].forEach((frequency, index) => {
+        const start = now + index * 0.22 + (index > 1 ? 0.25 : 0);
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'square';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.5, start + 0.01);
+        gain.gain.setValueAtTime(0.5, start + 0.16);
+        gain.gain.linearRampToValueAtTime(0, start + 0.2);
         oscillator.connect(gain);
         gain.connect(context.destination);
-        oscillator.start();
-        oscillator.stop(context.currentTime + 0.12);
-        oscillator.onended = () => void context.close();
-      } catch {
-        /* Sound is optional and follows browser autoplay policy. */
-      }
+        oscillator.onended = () => {
+          oscillator.disconnect();
+          gain.disconnect();
+        };
+        oscillator.start(start);
+        oscillator.stop(start + 0.2);
+      });
     };
     const show = async (
       id: string,
@@ -59,16 +102,18 @@ export function NotificationForeground() {
     ) => {
       if (
         stopped ||
-        !settings?.foreground ||
+        !settings ||
         !settings.categories.includes(notice?.category ?? 'assignments') ||
         quietNow(settings.quiet) ||
-        document.visibilityState !== 'visible' ||
-        !document.hasFocus() ||
+        !(desktopAlertsEnabled(desktopKey) || settings.foreground) ||
         !navigator.locks
       )
         return;
+      // Let a focused CRM tab claim the alert before background tabs do.
+      if (!focused()) await new Promise((done) => setTimeout(done, 500));
       const conversation = notice?.conversation_id ?? conversationId;
       if (
+        focused() &&
         notice?.priority !== 'high' &&
         location.pathname === '/inbox' &&
         new URLSearchParams(location.search).get('c') === conversation
@@ -78,7 +123,9 @@ export function NotificationForeground() {
         `crm-notifications:${accountId}:${user.id}`,
         { ifAvailable: true },
         (lock) => {
-          if (!lock || stopped || !document.hasFocus()) return;
+          if (!lock || stopped || !settings) return;
+          const desktop = desktopAlertsEnabled(desktopKey) && !focused();
+          if (!(desktop || settings.foreground)) return;
           const key = `crm-notification:${accountId}:${user.id}`;
           try {
             const previous = JSON.parse(localStorage.getItem(key) || '{}');
@@ -90,17 +137,38 @@ export function NotificationForeground() {
           const href = notice
             ? targetHref(notice)
             : `/inbox?c=${encodeURIComponent(conversation!)}`;
+          play();
+          if (desktop) {
+            try {
+              const alert = new Notification(t('desktopTitle'), {
+                body: t(notice ? 'desktopBody' : 'newMessages'),
+                tag: `crm:${accountId}:${user.id}:${conversation ?? id}`,
+                // The in-page chime is louder; use the OS sound only while
+                // the browser still blocks page audio (no click since load).
+                silent: !settings.sound || audio?.state === 'running',
+              });
+              alert.onclick = () => {
+                if (stopped) return;
+                alert.close();
+                window.focus();
+                location.assign(href ?? '/notifications');
+              };
+              return;
+            } catch {
+              if (!settings.foreground) return;
+            }
+          }
           const title =
             notice?.copy_key && t.has(`eventTitles.${notice.copy_key}`)
               ? t(`eventTitles.${notice.copy_key}`)
               : (notice?.title ?? t('newMessages'));
           toast(title, {
             id: conversation ?? id,
+            position: 'top-right',
             action: href
               ? { label: t('open'), onClick: () => location.assign(href) }
               : undefined,
           });
-          play();
         }
       );
     };
@@ -179,6 +247,9 @@ export function NotificationForeground() {
       clearInterval(timer);
       for (const timer of timers.values()) clearTimeout(timer);
       window.removeEventListener('notification-preferences-changed', load);
+      window.removeEventListener('click', unlockSound, true);
+      window.removeEventListener('keydown', unlockSound, true);
+      if (audio) void audio.close().catch(() => {});
       void db.removeChannel(channel);
     };
   }, [accountId, user?.id, accountRole, t]);

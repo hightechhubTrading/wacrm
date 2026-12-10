@@ -5,6 +5,10 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
+import {
+  desktopAlertKey,
+  desktopAlertsEnabled,
+} from '@/lib/notifications/desktop';
 const categories = ['assignments', 'attention', 'followups', 'system', 'jobs'];
 export function NotificationPreferences({
   accountId,
@@ -19,6 +23,45 @@ export function NotificationPreferences({
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const desktopKey = desktopAlertKey(accountId, userId);
+  const [desktopEnabled, setDesktopEnabled] = useState(false);
+  const [desktopBusy, setDesktopBusy] = useState(false);
+  const [desktopSupported, setDesktopSupported] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      setDesktopSupported(
+        window.isSecureContext && typeof Notification !== 'undefined'
+      );
+      setDesktopEnabled(desktopAlertsEnabled(desktopKey));
+    };
+    sync();
+    window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [desktopKey]);
+  async function toggleDesktop() {
+    setDesktopBusy(true);
+    try {
+      if (desktopEnabled) {
+        localStorage.setItem(desktopKey, 'off');
+        setDesktopEnabled(false);
+        return;
+      }
+      if ((await Notification.requestPermission()) !== 'granted') {
+        toast.error(t('desktopBlocked'));
+        return;
+      }
+      localStorage.setItem(desktopKey, 'on');
+      setDesktopEnabled(true);
+    } catch {
+      toast.error(t('desktopBlocked'));
+    } finally {
+      setDesktopBusy(false);
+    }
+  }
   const [quiet, setQuiet] = useState({
     start: '',
     end: '',
@@ -26,7 +69,7 @@ export function NotificationPreferences({
   });
   const [channels, setChannels] = useState({
     foreground: true,
-    sound: false,
+    sound: true,
     supervise: false,
   });
   useEffect(() => {
@@ -124,6 +167,19 @@ export function NotificationPreferences({
       <p className="text-muted-foreground my-3 text-sm">
         {t('preferencesHint')}
       </p>
+      {desktopSupported && (
+        <div className="mb-4 space-y-2">
+          <p className="text-muted-foreground text-sm">{t('desktopHint')}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={desktopBusy}
+            onClick={() => void toggleDesktop()}
+          >
+            {t(desktopEnabled ? 'desktopDisable' : 'desktopEnable')}
+          </Button>
+        </div>
+      )}
       {error ? (
         <p role="alert">{t('preferencesFailed')}</p>
       ) : (

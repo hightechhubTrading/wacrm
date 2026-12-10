@@ -75,6 +75,25 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true, executablePath: chrome });
   const context = await browser.newContext({ timezoneId: 'Europe/Berlin' });
+  await context.addInitScript(() => {
+    window.playedSounds = 0;
+    window.desktopAlerts = [];
+    window.Notification = class {
+      static permission = 'default';
+      static async requestPermission() {
+        this.permission = 'granted';
+        return this.permission;
+      }
+      constructor(title, options) {
+        window.desktopAlerts.push({ title, ...options });
+      }
+    };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      window.playedSounds++;
+      return start.apply(this, args);
+    };
+  });
   const page = await context.newPage();
   await page.route('**/*', (route) =>
     new URL(route.request().url()).hostname === '127.0.0.1'
@@ -158,23 +177,30 @@ try {
   await other.evaluate(() => {
     window.toasts = [];
     window.fixtureFocused = true;
+    window.settings.sound = true;
     document.hasFocus = () => window.fixtureFocused;
   });
   await other.waitForFunction(() => window.callbacks.length > 0);
-  const emit = async (tab) =>
-    tab.evaluate(() =>
-      window.callbacks
-        .find((c) => c.filter.table === 'notifications')
-        .cb({
-          new: {
-            id: 'shared-event',
-            account_id: 'account',
-            category: 'followups',
-            priority: 'high',
-            title: 'Synthetic alert',
-            created_at: new Date().toISOString(),
-          },
-        })
+  await other
+    .locator('summary')
+    .filter({ hasText: en.pushPreferences })
+    .click();
+  const emit = async (tab, id = 'shared-event') =>
+    tab.evaluate(
+      (id) =>
+        window.callbacks
+          .find((c) => c.filter.table === 'notifications')
+          .cb({
+            new: {
+              id,
+              account_id: 'account',
+              category: 'followups',
+              priority: 'high',
+              title: 'Synthetic alert',
+              created_at: new Date().toISOString(),
+            },
+          }),
+      id
     );
   await emit(page);
   await emit(other);
@@ -189,6 +215,9 @@ try {
     1,
     'focused tab shows one alert'
   );
+  // One chime is four tones.
+  assert.equal(await other.evaluate(() => window.playedSounds), 4);
+  assert.equal(await page.evaluate(() => window.playedSounds), 0);
   await page.bringToFront();
   await page.evaluate(() => (window.fixtureFocused = true));
   await other.evaluate(() => (window.fixtureFocused = false));
@@ -199,9 +228,29 @@ try {
     0,
     'same event remains suppressed after tab switch'
   );
+  await page.locator('summary').filter({ hasText: en.pushPreferences }).click();
+  // Desktop alerts default on once a click has granted permission.
+  const enable = page.getByRole('button', { name: en.desktopEnable });
+  if (await enable.isVisible()) await enable.click();
+  await page.getByRole('button', { name: en.desktopDisable }).waitFor();
+  await other.bringToFront();
+  await page.evaluate(() => (window.fixtureFocused = false));
+  await emit(page, 'desktop-event');
+  await page.waitForFunction(() => window.desktopAlerts.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.desktopAlerts[0]), {
+    title: en.desktopTitle,
+    body: en.desktopBody,
+    tag: 'crm:account:user:desktop-event',
+    silent: true,
+  });
+  await emit(page, 'desktop-event');
+  await page.bringToFront();
+  await page.getByRole('button', { name: en.desktopDisable }).click();
+  await emit(page, 'disabled-event');
+  assert.equal(await page.evaluate(() => window.desktopAlerts.length), 1);
   await other.close();
   console.log(
-    'PASS synthetic browser preferences, task acknowledgment/completion/deferral, local timezone, failed-action preservation and Arabic labels'
+    'PASS synthetic browser preferences, background desktop alerts, sound and deduplication, task actions, timezone and Arabic labels'
   );
 } finally {
   await browser?.close();
