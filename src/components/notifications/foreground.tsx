@@ -28,7 +28,14 @@ export function NotificationForeground() {
       sound: boolean;
       supervise: boolean;
       quiet: Parameters<typeof quietNow>[0];
-    } | null = null;
+    } | null = {
+      // Server defaults, so alerts still work if settings fail to load.
+      foreground: true,
+      categories: ['assignments', 'attention', 'followups', 'system', 'jobs'],
+      sound: true,
+      supervise: false,
+      quiet: null,
+    };
     const started = Date.now();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const load = async () => {
@@ -67,13 +74,21 @@ export function NotificationForeground() {
     };
     window.addEventListener('click', unlockSound, true);
     window.addEventListener('keydown', unlockSound, true);
+    // resume() is async and stays pending until the browser allows sound
+    // (any earlier click on the page counts), so wait briefly for it.
+    const soundReady = async () => {
+      if (!audio) return false;
+      if (audio.state !== 'running')
+        await Promise.race([
+          audio.resume().catch(() => {}),
+          new Promise((done) => setTimeout(done, 400)),
+        ]);
+      return audio.state === 'running';
+    };
     // Loud two-tone chime, played twice; a square wave carries over room noise.
     const play = () => {
       const context = audio;
-      if (!settings?.sound || !context) return;
-      // Chrome may allow this without a click on sites you use often.
-      if (context.state !== 'running') void context.resume().catch(() => {});
-      if (context.state !== 'running') return;
+      if (!context || context.state !== 'running') return;
       const now = context.currentTime;
       [880, 1320, 880, 1320].forEach((frequency, index) => {
         const start = now + index * 0.22 + (index > 1 ? 0.25 : 0);
@@ -82,8 +97,8 @@ export function NotificationForeground() {
         oscillator.type = 'square';
         oscillator.frequency.value = frequency;
         gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.5, start + 0.01);
-        gain.gain.setValueAtTime(0.5, start + 0.16);
+        gain.gain.linearRampToValueAtTime(0.7, start + 0.01);
+        gain.gain.setValueAtTime(0.7, start + 0.16);
         gain.gain.linearRampToValueAtTime(0, start + 0.2);
         oscillator.connect(gain);
         gain.connect(context.destination);
@@ -112,6 +127,7 @@ export function NotificationForeground() {
       // Let a focused CRM tab claim the alert before background tabs do.
       if (!focused()) await new Promise((done) => setTimeout(done, 500));
       const conversation = notice?.conversation_id ?? conversationId;
+      const loud = settings.sound && (await soundReady());
       if (
         focused() &&
         notice?.priority !== 'high' &&
@@ -121,23 +137,28 @@ export function NotificationForeground() {
         return;
       await navigator.locks.request(
         `crm-notifications:${accountId}:${user.id}`,
-        { ifAvailable: true },
-        (lock) => {
-          if (!lock || stopped || !settings) return;
+        // Wait for the lock: alerts arriving together must all be shown.
+        () => {
+          if (stopped || !settings) return;
           const desktop = desktopAlertsEnabled(desktopKey) && !focused();
           if (!(desktop || settings.foreground)) return;
           const key = `crm-notification:${accountId}:${user.id}`;
           try {
-            const previous = JSON.parse(localStorage.getItem(key) || '{}');
-            if (previous.id === id) return;
-            localStorage.setItem(key, JSON.stringify({ id, at: Date.now() }));
+            // Recent ids shared by all CRM tabs, so each alert shows once.
+            const seen: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+            const recent = Array.isArray(seen) ? seen : [];
+            if (recent.includes(id)) return;
+            localStorage.setItem(
+              key,
+              JSON.stringify([id, ...recent].slice(0, 50))
+            );
           } catch {
             return;
           }
           const href = notice
             ? targetHref(notice)
             : `/inbox?c=${encodeURIComponent(conversation!)}`;
-          play();
+          if (loud) play();
           if (desktop) {
             try {
               const alert = new Notification(t('desktopTitle'), {
@@ -145,7 +166,7 @@ export function NotificationForeground() {
                 tag: `crm:${accountId}:${user.id}:${conversation ?? id}`,
                 // The in-page chime is louder; use the OS sound only while
                 // the browser still blocks page audio (no click since load).
-                silent: !settings.sound || audio?.state === 'running',
+                silent: !settings.sound || loud,
               });
               alert.onclick = () => {
                 if (stopped) return;
@@ -221,18 +242,13 @@ export function NotificationForeground() {
               void (async () => {
                 const { data, error } = await db
                   .from('conversations')
-                  .select('id,assigned_agent_id')
+                  .select('id')
                   .eq('account_id', accountId)
                   .eq('id', group)
                   .maybeSingle();
-                if (
-                  !error &&
-                  data &&
-                  (data.assigned_agent_id === user.id ||
-                    !data.assigned_agent_id ||
-                    settings?.supervise)
-                )
-                  await show(row.id, undefined, group);
+                // Every staff member hears every new customer message; the
+                // lookup only confirms the chat belongs to this account.
+                if (!error && data) await show(row.id, undefined, group);
               })();
             }, 1500)
           );
