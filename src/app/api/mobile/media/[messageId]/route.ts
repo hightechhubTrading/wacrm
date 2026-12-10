@@ -1,7 +1,6 @@
 import { createRequestClient } from '@/lib/supabase/request';
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { readPhotoArchive } from '@/lib/whatsapp/photo-archive';
 import { quotationAttachmentPath } from '@/lib/quotations/document-path';
 
 const limit = 16 * 1024 * 1024;
@@ -61,7 +60,7 @@ export async function GET(
     // A retained message ID never bypasses current conversation RLS.
     const { data: message, error: messageError } = await db
       .from('messages')
-      .select('id,conversation_id,media_url,content_type')
+      .select('media_url,content_type')
       .eq('id', messageId)
       .maybeSingle();
     if (
@@ -89,16 +88,6 @@ export async function GET(
       message.media_url
     );
     if (meta) {
-      if (message.content_type === 'image') {
-        const { photo } = await readPhotoArchive(message, profile.account_id, meta[1]);
-        if (photo) return reply(request, new Response(photo, {
-          headers: {
-            'Content-Type': photo.type,
-            'Content-Disposition': 'attachment',
-            'Content-Security-Policy': "default-src 'none'; sandbox",
-          },
-        }));
-      }
       const { data: config, error: configError } = await db
         .from('whatsapp_config')
         .select('access_token')
